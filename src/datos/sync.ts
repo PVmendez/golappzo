@@ -108,6 +108,8 @@ type ResultadoEnvio =
   | { tipo: 'sin-red' }
   | { tipo: 'error'; status?: number }
 
+const TIMEOUT_SUBIDA_MS = 20_000
+
 async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof fetch): Promise<ResultadoEnvio> {
   const lote = await armarLote(grupoId, pendientes)
   let respuesta: Response
@@ -116,6 +118,8 @@ async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof f
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(lote),
+      // Con señal débil un POST colgado frenaría también las bajadas que lo esperan.
+      signal: AbortSignal.timeout(TIMEOUT_SUBIDA_MS),
     })
   } catch {
     marcarRed(false)
