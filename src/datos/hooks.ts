@@ -16,9 +16,9 @@ import {
   preferirIntervaloSync,
   type OpcionesSincronizacion,
 } from './sincronizacion'
-import { db } from './db'
+import { db, SEPARADOR_CLAVE } from './db'
 import { ordenarJugadores } from './grupos'
-import { partidoEnCurso, ultimoPartido } from './partidos'
+import { partidoEnCurso, partidosTerminados, ultimoPartido, ultimoPartidoTerminado } from './partidos'
 import { listarMisGrupos, registrarGrupo, suscribirMisGrupos, type MiGrupo } from './misGrupos'
 import { hayRed, suscribirRed } from './red'
 import { useEsteCelularMarca } from './marcador'
@@ -164,6 +164,55 @@ export function usePartidoEnCurso(grupoId: Id | undefined): Partido | null | und
 /** Último partido del grupo por empezadoEn (terminado o no): undefined mientras carga, null si no hay. */
 export function useUltimoPartido(grupoId: Id | undefined): Partido | null | undefined {
   return useLiveQuery(async () => (grupoId ? ((await ultimoPartido(grupoId)) ?? null) : null), [grupoId])
+}
+
+/** Partidos terminados del grupo, del más reciente al más viejo (historial). undefined mientras carga. */
+export function usePartidosTerminados(grupoId: Id | undefined): Partido[] | undefined {
+  return useLiveQuery(async () => (grupoId ? partidosTerminados(grupoId) : []), [grupoId])
+}
+
+/**
+ * Último partido terminado del grupo (por terminadoEn): undefined mientras carga, null si no
+ * hay. Para el aviso "Puntuá a tus compañeros…" del hub, combinarlo con puntuacionAbierta.
+ */
+export function useUltimoPartidoTerminado(grupoId: Id | undefined): Partido | null | undefined {
+  return useLiveQuery(async () => (grupoId ? ((await ultimoPartidoTerminado(grupoId)) ?? null) : null), [grupoId])
+}
+
+/**
+ * Cuántos cambios sin subir afectan a este partido: el grupo, el partido, sus jugadores, su
+ * armado, sus eventos y sus puntuaciones. 0 → "Guardado en la nube"; > 0 → "Guardado en este
+ * celular. Se sube cuando vuelva la señal." undefined mientras carga.
+ */
+export function usePendientesDelPartido(partidoId: Id | undefined): number | undefined {
+  return useLiveQuery(async () => {
+    if (!partidoId) return 0
+    const partido = await db.partidos.get(partidoId)
+    if (!partido) return 0
+    const [pendientes, pjs, eventos] = await Promise.all([
+      db.pendientes.where('grupoId').equals(partido.grupoId).toArray(),
+      db.partidoJugadores.where('partidoId').equals(partidoId).toArray(),
+      db.eventos.where('partidoId').equals(partidoId).primaryKeys(),
+    ])
+    const jugadores = new Set(pjs.map((pj) => pj.jugadorId))
+    const idsEventos = new Set(eventos)
+    const prefijo = `${partidoId}${SEPARADOR_CLAVE}`
+    return pendientes.filter((p) => {
+      switch (p.entidad) {
+        case 'grupo':
+          return true
+        case 'partido':
+          return p.clave === partidoId
+        case 'jugador':
+          return jugadores.has(p.clave)
+        case 'evento':
+          return idsEventos.has(p.clave)
+        case 'partidoJugador':
+        case 'puntuacion':
+          return p.clave.startsWith(prefijo)
+      }
+    }).length
+  }, [partidoId])
 }
 
 /** Un partido por id: undefined mientras carga, null si no está en este celular. */

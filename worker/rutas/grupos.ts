@@ -1,9 +1,21 @@
 // API del grupo: GET /api/grupos/:grupoId y POST /api/grupos/:grupoId/sync.
 // El id del grupo es el secreto: quien lo tiene lee y escribe ese grupo, y nada más.
+import { estrellasValidas, PLAZO_PUNTUAR_MS } from '../../shared/puntuaciones'
 import { esIdGrupo, LIMITES, LoteInvalidoError, parsearLote } from '../../shared/validacion'
-import type { Evento, Grupo, Jugador, LoteSync, Partido, PartidoJugador, RespuestaGrupo } from '../../shared/tipos'
+import type {
+  EstrellasJugador,
+  Evento,
+  Grupo,
+  Jugador,
+  LoteSync,
+  Partido,
+  PartidoJugador,
+  Puntuacion,
+  RespuestaGrupo,
+} from '../../shared/tipos'
 import { error, json } from '../http'
 
+interface FilaEstrellas { jugador_id: string; cantidad: number; suma: number }
 interface FilaGrupo { id: string; nombre: string; creado_en: number }
 interface FilaJugador { id: string; grupo_id: string; nombre: string; invitado: number; creado_en: number }
 interface FilaPartido {
@@ -60,7 +72,7 @@ const aEvento = (f: FilaEvento): Evento => ({
 
 export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Response> {
   if (!esIdGrupo(grupoId)) return error(404, 'grupo no encontrado')
-  const [grupos, jugadores, partidos, partidoJugadores, eventos] = await db.batch([
+  const [grupos, jugadores, partidos, partidoJugadores, eventos, estrellas] = await db.batch([
     db.prepare('SELECT id, nombre, creado_en FROM grupos WHERE id = ?').bind(grupoId),
     db.prepare('SELECT * FROM jugadores WHERE grupo_id = ? ORDER BY creado_en, id').bind(grupoId),
     db.prepare('SELECT * FROM partidos WHERE grupo_id = ? ORDER BY empezado_en, id').bind(grupoId),
@@ -76,6 +88,14 @@ export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Res
          WHERE p.grupo_id = ? ORDER BY e.creado_en, e.id`,
       )
       .bind(grupoId),
+    // Anonimato (US-11): solo agregados por jugador que recibió, nunca quién puntuó a quién.
+    db
+      .prepare(
+        `SELECT pu.a_jugador_id AS jugador_id, COUNT(*) AS cantidad, SUM(pu.estrellas) AS suma
+         FROM puntuaciones pu JOIN partidos p ON p.id = pu.partido_id
+         WHERE p.grupo_id = ? GROUP BY pu.a_jugador_id ORDER BY pu.a_jugador_id`,
+      )
+      .bind(grupoId),
   ])
   const fila = (grupos.results as FilaGrupo[])[0]
   if (!fila) return error(404, 'grupo no encontrado')
@@ -85,6 +105,9 @@ export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Res
     partidos: (partidos.results as FilaPartido[]).map(aPartido),
     partidoJugadores: (partidoJugadores.results as FilaPartidoJugador[]).map(aPartidoJugador),
     eventos: (eventos.results as FilaEvento[]).map(aEvento),
+    estrellas: (estrellas.results as FilaEstrellas[]).map(
+      (f): EstrellasJugador => ({ jugadorId: f.jugador_id, cantidad: f.cantidad, suma: f.suma }),
+    ),
   }
   return json(respuesta)
 }
@@ -170,6 +193,54 @@ async function validarReferencias(db: D1Database, grupoId: string, lote: LoteSyn
   return null
 }
 
+const clavePuntuacion = (p: Puntuacion) => `${p.partidoId}|${p.deJugadorId}|${p.aJugadorId}`
+
+/**
+ * Puntuaciones del lote que cumplen las reglas de US-11; las demás se descartan en silencio
+ * (no cortan el lote). Reglas: estrellas entero de 1 a 5, de ≠ a, partido del grupo y terminado
+ * (en D1 o en este mismo lote), los dos jugaron ese partido (partido_jugadores en D1 o en el
+ * lote) y actualizadoEn ≤ terminadoEn + 24 h. Si llegan dos con la misma clave, queda la de
+ * actualizadoEn mayor. Llamar después de validarReferencias.
+ */
+async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSync): Promise<Puntuacion[]> {
+  const unicas = new Map<string, Puntuacion>()
+  for (const p of lote.puntuaciones ?? []) {
+    if (!estrellasValidas(p.estrellas) || p.deJugadorId === p.aJugadorId) continue
+    const previa = unicas.get(clavePuntuacion(p))
+    if (!previa || p.actualizadoEn > previa.actualizadoEn) unicas.set(clavePuntuacion(p), p)
+  }
+  if (unicas.size === 0) return []
+  const candidatas = [...unicas.values()]
+  const idsPartidos = [...new Set(candidatas.map((p) => p.partidoId))]
+
+  // terminado_en efectivo: el de D1 gana (no se pisa); si es nulo, el que trae el lote.
+  const terminado = new Map<string, number | null>()
+  for (const p of lote.partidos) if (idsPartidos.includes(p.id)) terminado.set(p.id, p.terminadoEn)
+  const enBase = await db
+    .prepare('SELECT id, terminado_en FROM partidos WHERE grupo_id = ?1 AND id IN (SELECT value FROM json_each(?2))')
+    .bind(grupoId, JSON.stringify(idsPartidos))
+    .all<{ id: string; terminado_en: number | null }>()
+  for (const f of enBase.results) terminado.set(f.id, f.terminado_en ?? terminado.get(f.id) ?? null)
+
+  const delGrupo = idsPartidos.filter((id) => terminado.has(id))
+  const jugaron = new Set<string>()
+  for (const pj of lote.partidoJugadores) jugaron.add(`${pj.partidoId}|${pj.jugadorId}`)
+  if (delGrupo.length > 0) {
+    const r = await db
+      .prepare('SELECT partido_id, jugador_id FROM partido_jugadores WHERE partido_id IN (SELECT value FROM json_each(?1))')
+      .bind(JSON.stringify(delGrupo))
+      .all<{ partido_id: string; jugador_id: string }>()
+    for (const f of r.results) jugaron.add(`${f.partido_id}|${f.jugador_id}`)
+  }
+
+  return candidatas.filter((p) => {
+    const fin = terminado.get(p.partidoId)
+    if (fin === undefined || fin === null) return false
+    if (p.actualizadoEn > fin + PLAZO_PUNTUAR_MS) return false
+    return jugaron.has(`${p.partidoId}|${p.deJugadorId}`) && jugaron.has(`${p.partidoId}|${p.aJugadorId}`)
+  })
+}
+
 // Un INSERT por tabla con todas las filas del lote como un único parámetro JSON:
 // pocas consultas por invocación (límite de D1) y nada de SQL concatenado.
 const SQL_GRUPO = 'INSERT INTO grupos (id, nombre, creado_en) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO NOTHING'
@@ -200,6 +271,17 @@ const SQL_EVENTOS = `
          json_extract(value, '$.minutoMs'), json_extract(value, '$.creadoEn')
   FROM json_each(?1) WHERE true
   ON CONFLICT(id) DO NOTHING`
+
+// Upsert: gana el actualizado_en mayor (una versión vieja que llega tarde no pisa).
+const SQL_PUNTUACIONES = `
+  INSERT INTO puntuaciones (partido_id, de_jugador_id, a_jugador_id, estrellas, actualizado_en)
+  SELECT json_extract(value, '$.partidoId'), json_extract(value, '$.deJugadorId'),
+         json_extract(value, '$.aJugadorId'), json_extract(value, '$.estrellas'),
+         json_extract(value, '$.actualizadoEn')
+  FROM json_each(?1) WHERE true
+  ON CONFLICT(partido_id, de_jugador_id, a_jugador_id) DO UPDATE
+  SET estrellas = excluded.estrellas, actualizado_en = excluded.actualizado_en
+  WHERE excluded.actualizado_en > puntuaciones.actualizado_en`
 
 // Guarda dentro de la misma transacción del batch: si entre la validación y la escritura
 // otro pedido ocupó un id del lote en otro grupo/partido, json() de un texto inválido tira
@@ -239,6 +321,7 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
 
   const motivo = await validarReferencias(db, grupoId, lote)
   if (motivo) return error(400, motivo)
+  const puntuaciones = await puntuacionesValidas(db, grupoId, lote)
 
   const sentencias: D1PreparedStatement[] = [
     db
@@ -260,6 +343,8 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
     sentencias.push(db.prepare(SQL_PARTIDO_JUGADORES).bind(JSON.stringify(lote.partidoJugadores)))
   }
   if (lote.eventos.length > 0) sentencias.push(db.prepare(SQL_EVENTOS).bind(JSON.stringify(lote.eventos)))
+  // Después de partidos y partido_jugadores: el cierre y las puntuaciones pueden venir juntos.
+  if (puntuaciones.length > 0) sentencias.push(db.prepare(SQL_PUNTUACIONES).bind(JSON.stringify(puntuaciones)))
 
   // db.batch es una transacción: o se escribe todo el lote o nada.
   if (sentencias.length > 1) {

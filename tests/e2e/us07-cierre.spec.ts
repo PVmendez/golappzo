@@ -67,9 +67,18 @@ async function esperarMarcador(page: Page, a: number, b: number, timeout = 1000)
 
 /** Gol sin asistencia: toca al jugador y, si se abre el panel, "Sin asistencia". */
 async function gol(page: Page, nombre: string, equipo: 'A' | 'B') {
+  // Regla de US-04: el mismo jugador no suma dos goles en menos de 400 ms (anti doble toque).
+  // Un gol real nunca llega tan rápido; acá se espera para no caer en esa ventana.
+  await page.waitForTimeout(450)
   await boton(page, nombre, equipo).click()
+  // El panel se abre cuando el gol ya quedó en IndexedDB (unos ms después del toque): hay que
+  // esperarlo; con isVisible() inmediato el próximo toque caía sobre botones que el panel tapaba.
   const sin = page.getByRole('button', { name: 'Sin asistencia' })
-  if (await sin.isVisible().catch(() => false)) await sin.click()
+  const abrio = await sin.waitFor({ state: 'visible', timeout: 1000 }).then(
+    () => true,
+    () => false,
+  )
+  if (abrio) await sin.click()
 }
 
 function dialogoTerminar(page: Page): Locator {
@@ -91,7 +100,7 @@ async function partidoEnLaNube(page: Page, grupoId: string, partidoId: string) {
 }
 
 async function abrirOtroCelular(browser: Browser, ruta: string): Promise<Page> {
-  const contexto = await browser.newContext({ baseURL: 'http://localhost:5173', viewport: { width: 412, height: 915 } })
+  const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 412, height: 915 } })
   const pagina = await contexto.newPage()
   await pagina.goto(ruta)
   return pagina

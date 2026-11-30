@@ -66,7 +66,7 @@ async function partidoTerminado(page: Page, nombreGrupo: string) {
 }
 
 async function celularDe(browser: Browser): Promise<{ contexto: BrowserContext; pagina: Page }> {
-  const contexto = await browser.newContext({ baseURL: 'http://localhost:5173', viewport: { width: 412, height: 915 } })
+  const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 412, height: 915 } })
   return { contexto, pagina: await contexto.newPage() }
 }
 

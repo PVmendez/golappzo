@@ -6,6 +6,8 @@ import { Inicio } from './pantallas/Inicio'
 import { Juego } from './pantallas/Juego'
 import { Jugadores } from './pantallas/Jugadores'
 import { Proximamente } from './pantallas/Proximamente'
+import { Puntuar } from './pantallas/Puntuar'
+import { Resumen } from './pantallas/Resumen'
 import { Raiz } from './pantallas/Raiz'
 
 /** Rutas de la app (spec 0.1). */
@@ -22,6 +24,8 @@ export const rutas: RouteObject[] = [
           { path: 'jugadores', element: <Jugadores /> },
           { path: 'armar', element: <Armado /> },
           { path: 'partido/:partidoId', element: <Juego /> },
+          { path: 'partido/:partidoId/resumen', element: <Resumen /> },
+          { path: 'puntuar/:partidoId', element: <Puntuar /> },
           { path: 'estadisticas', element: <Proximamente titulo="Estadísticas" /> },
         ],
       },

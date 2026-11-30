@@ -33,21 +33,24 @@ base62 de `crypto.getRandomValues`) porque es el secreto del link.
 ### Cola `pendientes` (IndexedDB)
 
 Una fila por cambio: `{ seq, grupoId, entidad, clave, creadoEn }`, con `entidad` en
-`'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento'` y `clave` = id de la entidad
-(claves compuestas unidas con `|`, p. ej. `partidoId|jugadorId`). Al sincronizar se manda el
+`'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento' | 'puntuacion'` y `clave` = id
+de la entidad (claves compuestas unidas con `|`, p. ej. `partidoId|jugadorId` o
+`partidoId|deJugadorId|aJugadorId`). Al sincronizar se manda el
 estado **actual** de cada entidad pendiente (hasta 500 por POST, siempre con el grupo) y, si
 la respuesta es OK, se borran solo los `seq` que viajaron. Si responde 4xx, el lote se parte
 en mitades (en orden de `seq`) hasta aislar al culpable, que pasa a la tabla `rechazados`
 (con `status` y `motivo`; el dato sigue en su tabla) para que no trabe al resto. Un 5xx o
 la falta de red no aparta nada. Al arrancar, la app sincroniza todos los grupos con
-pendientes (`iniciarSincronizacionGlobal`), no solo el abierto. Para sumar una entidad nueva
-(p. ej. `puntuacion`): agregarla a `EntidadPendiente` en `src/datos/db.ts`, a `armarLote` en
-`src/datos/sync.ts` y al `LoteSync`.
+pendientes (`iniciarSincronizacionGlobal`), no solo el abierto. Para sumar una entidad nueva:
+agregarla a `EntidadPendiente` en `src/datos/db.ts`, a `armarLote` en `src/datos/sync.ts` y al
+`LoteSync`. La clave `puntuaciones` del lote viaja solo si hay alguna.
 
 Índices Dexie: `jugadores` por `grupoId`; `partidos` por `grupoId` y `[grupoId+empezadoEn]`;
 `partidoJugadores` con clave `[partidoId+jugadorId]` e índices `partidoId`, `jugadorId`;
 `eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` y `rechazados` (versión 2)
-por `grupoId`.
+por `grupoId`. Versión 3 (US-11): `puntuaciones` y `puntuacionesSubidas` con clave
+`[partidoId+deJugadorId+aJugadorId]` e índice `partidoId` (`puntuaciones` también
+`[partidoId+deJugadorId]`); `estrellas` con clave `grupoId`.
 
 ### Partidos en el celular (`src/datos/partidos.ts`, `src/datos/marcador.ts`)
 
@@ -57,6 +60,34 @@ misma transacción, que no haya otro partido en curso en el grupo (`PartidoEnCur
 que el armado sea válido (`ArmadoInvalidoError`). Después guarda en `localStorage`
 `golappzo:marcador:<partidoId>` = `1` (este celular marca). "En curso" = `terminadoEn` nulo;
 como IndexedDB no indexa `null`, se filtra en memoria sobre `[grupoId+empezadoEn]`.
+
+`terminarPartido(partidoId)` (US-07) fija `terminadoEn = Date.now()` y encola el partido en
+una sola transacción, y después borra `golappzo:marcador:<partidoId>` (`dejarDeMarcar`). Si
+ya estaba terminado lo devuelve sin cambios; si no está en el celular tira
+`PartidoNoEncontradoError` sin escribir. Un partido terminado no acepta eventos.
+`partidosTerminados(grupoId)` / `ultimoPartidoTerminado(grupoId)` ordenan por `terminadoEn`
+descendente. Hooks: `usePartidosTerminados(grupoId)`, `useUltimoPartidoTerminado(grupoId)` y
+`usePendientesDelPartido(partidoId)` (cambios sin subir del grupo, el partido, sus jugadores,
+armado, eventos y puntuaciones: 0 → "Guardado en la nube").
+
+## Puntuaciones con estrellas (US-11)
+
+- Reglas puras en `shared/puntuaciones.ts`: `PLAZO_PUNTUAR_MS` (24 h), `puntuacionAbierta(partido,
+  ahora)` (terminó y `ahora ≤ terminadoEn + 24 h`) y `estrellasValidas` (entero de 1 a 5).
+- `src/datos/puntuaciones.ts`: `puntuar(partidoId, de, a, estrellas)` hace upsert en la tabla
+  Dexie `puntuaciones` + pendiente `'puntuacion'` en una transacción (`actualizadoEn = Date.now()`,
+  o 1 ms después de la versión anterior; si las estrellas no cambian no escribe). Tira
+  `PuntuacionInvalidaError` sin escribir si falla alguna regla (las mismas del servidor).
+  `misPuntuaciones` / `useMisPuntuaciones(partidoId, deId)` → `aJugadorId → estrellas`.
+- El celular solo guarda las puntuaciones que dio él. Cuando un POST con puntuaciones responde
+  OK, sus valores pasan a `puntuacionesSubidas`. `descargarGrupo` guarda en `estrellas` (una
+  fila por grupo) los agregados del GET y una copia de las `puntuacionesSubidas` del grupo
+  tomada **antes** del GET (las que la nube ya cuenta en esos agregados).
+- `usePuntuacionesPromedio(grupoId)` → `jugadorId → { cantidad, suma }` = agregados del GET; por
+  cada puntuación propia, si estaba incluida se reemplaza su valor viejo por el actual, y si no
+  se suma. Así la propia no cuenta doble ni antes ni después de subirla.
+- Quién es el dueño del celular: `src/datos/soy.ts` (`claveSoy`, `soyEn`, `elegirSoy`,
+  `useSoy`) sobre `localStorage` `golappzo:soy:<grupoId>`, con respaldo en memoria si falla.
 
 ## Eventos del partido
 
@@ -122,15 +153,17 @@ acoplar la capa de datos al router y para que cualquier pantalla pueda pedir má
 
 ## Modelo (D1)
 
-Ver `migrations/0001_inicial.sql` y `shared/tipos.ts`: `grupos`, `jugadores`, `partidos`,
-`partido_jugadores`, `eventos`.
+Ver `migrations/0001_inicial.sql`, `migrations/0002_puntuaciones.sql` y `shared/tipos.ts`:
+`grupos`, `jugadores`, `partidos`, `partido_jugadores`, `eventos` y `puntuaciones`
+(`partido_id`, `de_jugador_id`, `a_jugador_id`, `estrellas` 1–5, `actualizado_en`; PK de las
+tres primeras; tipo `Puntuacion`).
 
 ## API
 
 | Método y ruta                         | Qué hace                                         |
 |---------------------------------------|--------------------------------------------------|
 | `GET  /api/salud`                     | `{ ok: true }`                                   |
-| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos           |
+| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas |
 | `POST /api/grupos/:grupoId/sync`      | Recibe un `LoteSync`, inserta idempotente        |
 | `GET  /api/grupos/:grupoId/estadisticas` | Opcional: la app también puede calcularlas local |
 
@@ -138,7 +171,9 @@ Quien tiene el id del grupo puede leer y escribir en ese grupo (decisión de pro
 cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoId`.
 
 - `GET /api/grupos/:grupoId` → 200 `RespuestaGrupo` (`LoteSync` con `grupo` obligatorio, en
-  camelCase y `invitado` booleano) o 404 si no existe o el id no es de 22 base62.
+  camelCase y `invitado` booleano, sin `puntuaciones`) más `estrellas: EstrellasJugador[]`
+  (`{ jugadorId, cantidad, suma }` por jugador que recibió, sumando todos los partidos del
+  grupo; nunca dice quién puntuó a quién), o 404 si no existe o el id no es de 22 base62.
 - `POST /api/grupos/:grupoId/sync` → 200 `{ ok: true }`. Exige `content-type:
   application/json` (415) y cuerpo de hasta 1 MB (413). Responde 400 `{ error }` sin escribir
   nada si: el cuerpo no es un `LoteSync` válido (campos de más, tipos, nombres de 1 a 40/24
@@ -149,6 +184,12 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   sentencia del batch vuelve a verificar, dentro de la transacción, que ningún id del lote
   esté ocupado en otro grupo/partido; si otro pedido lo ocupó después de validar, se revierte
   todo y responde 409.
+- `puntuaciones` (opcional en el lote): una con forma mal hecha (campos de más, `estrellas` no
+  numérico, ids, `actualizadoEn`) da 400. Las que rompen una regla se descartan en silencio y
+  el resto del lote se escribe igual (200): estrellas no entero de 1 a 5, de = a, el partido no
+  es del grupo o no terminó (vale el `terminado_en` de D1 o, si es nulo, el del mismo lote),
+  alguno no está en `partido_jugadores` (D1 o lote), o `actualizadoEn > terminadoEn + 24 h`.
+  Upsert por PK: gana el `actualizado_en` mayor.
 - El cliente valida el GET con `parsearRespuestaGrupo` (mismos tipos, sin tope de elementos:
   el historial crece sin límite).
 

@@ -3,7 +3,7 @@ import { nuevoId } from '../../shared/ids'
 import type { Equipo, Formato, Id, Partido, PartidoJugador } from '../../shared/tipos'
 import { LIMITES } from '../../shared/validacion'
 import { claveCompuesta, db, encolar } from './db'
-import { marcarEsteCelular } from './marcador'
+import { dejarDeMarcar, marcarEsteCelular } from './marcador'
 
 /** Duración fija del partido en el MVP. */
 export const DURACION_MIN = 60
@@ -13,6 +13,14 @@ export class PartidoEnCursoError extends Error {
   constructor(readonly partido: Partido) {
     super('Ya hay un partido en curso en el grupo.')
     this.name = 'PartidoEnCursoError'
+  }
+}
+
+/** El partido no está en este celular. */
+export class PartidoNoEncontradoError extends Error {
+  constructor(readonly partidoId: Id) {
+    super('El partido no está en este celular.')
+    this.name = 'PartidoNoEncontradoError'
   }
 }
 
@@ -98,4 +106,37 @@ export async function partidoEnCurso(grupoId: Id): Promise<Partido | undefined> 
 /** El partido más reciente del grupo por empezadoEn, terminado o no; undefined si no hay. */
 export async function ultimoPartido(grupoId: Id): Promise<Partido | undefined> {
   return db.partidos.where('[grupoId+empezadoEn]').between([grupoId, -Infinity], [grupoId, Infinity]).last()
+}
+
+/**
+ * Termina el partido (US-07): fija `terminadoEn = Date.now()` y lo encola en una sola
+ * transacción; después este celular deja de marcarlo (borra `golappzo:marcador:<id>`).
+ * Si ya estaba terminado no cambia nada y lo devuelve tal cual. Tira PartidoNoEncontradoError
+ * (sin escribir nada) si el partido no está en el celular.
+ */
+export async function terminarPartido(partidoId: Id): Promise<Partido> {
+  const partido = await db.transaction('rw', db.partidos, db.pendientes, async () => {
+    const actual = await db.partidos.get(partidoId)
+    if (!actual) throw new PartidoNoEncontradoError(partidoId)
+    if (actual.terminadoEn !== null) return actual
+    const terminado: Partido = { ...actual, terminadoEn: Math.max(Date.now(), actual.empezadoEn) }
+    await db.partidos.put(terminado)
+    await encolar(terminado.grupoId, 'partido', terminado.id)
+    return terminado
+  })
+  dejarDeMarcar(partidoId)
+  return partido
+}
+
+/** Partidos terminados del grupo, del más reciente (por terminadoEn) al más viejo. */
+export async function partidosTerminados(grupoId: Id): Promise<Partido[]> {
+  const todos = await db.partidos.where('grupoId').equals(grupoId).toArray()
+  return todos
+    .filter((p) => p.terminadoEn !== null)
+    .sort((a, b) => b.terminadoEn! - a.terminadoEn! || b.empezadoEn - a.empezadoEn || (a.id < b.id ? -1 : 1))
+}
+
+/** El último partido terminado del grupo, o undefined si no hay. */
+export async function ultimoPartidoTerminado(grupoId: Id): Promise<Partido | undefined> {
+  return (await partidosTerminados(grupoId))[0]
 }

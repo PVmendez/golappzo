@@ -244,6 +244,8 @@ describe('Terminar el partido (US-07)', () => {
     await eventoPrevio(partido.id, 'gol', ids['Juan'])
     const router = abrir(`/g/${grupo.id}/partido/${partido.id}`)
     await esperarMarcadorJuego(1, 0)
+    // La sincronización al abrir puede vaciar la cola en cualquier momento: esperar a que termine.
+    await waitFor(async () => expect(await db.pendientes.count()).toBe(0))
     const pendientesAntes = await db.pendientes.count()
 
     // Cuando toco "Terminar partido" y después "Seguir jugando"

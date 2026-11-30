@@ -1,10 +1,12 @@
 import { useId, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import type { Equipo, Id } from '../../shared/tipos'
 import { useIntervaloSync, useJugadoresDelPartido, usePartido, useRefrescoGrupo, type JugadorDelPartido } from '../datos/hooks'
 import { tomarMarcador, useEsteCelularMarca } from '../datos/marcador'
+import { terminarPartido } from '../datos/partidos'
 import { INTERVALO_SYNC_JUEGO_MS } from '../datos/sincronizacion'
 import { BotonJugador } from '../componentes/BotonJugador'
+import { DialogoConfirmar } from '../componentes/DialogoConfirmar'
 import { IndicadorConexion } from '../componentes/IndicadorConexion'
 import { MarcadorJuego } from '../componentes/MarcadorJuego'
 import { PanelAsistencia } from '../componentes/PanelAsistencia'
@@ -13,6 +15,7 @@ import { useAhora } from '../hooks/useAhora'
 import { useJuego } from '../hooks/useJuego'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { MAX_JUGADORES_UNA_COLUMNA, textoDeshacer } from '../logica/juego'
+import { textoVa } from '../logica/resumen'
 import { useGrupoCargado } from './CargaGrupo'
 
 /**
@@ -46,18 +49,28 @@ export function Juego() {
       </main>
     )
 
+  // Un partido terminado no se edita: el Juego lleva al Resumen (también al llegar el cierre por el refresco).
+  if (partido && partido.terminadoEn !== null)
+    return <Navigate to={`/g/${grupo.id}/partido/${partido.id}/resumen`} replace />
+
   const goles = juego.estado?.goles ?? {}
   const panel = marca ? juego.panel : null
+  const marcador = juego.estado?.marcador ?? { A: 0, B: 0 }
 
   return (
     <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col gap-2 overflow-hidden p-2">
       <h1 className="sr-only">Partido de {grupo.nombre}</h1>
       {!marca && <BarraSoloMirar actualizadoEn={actualizadoEn} />}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {marca && partidoId && (
+          <div className="absolute top-1 left-1 z-10">
+            <TerminarPartido grupoId={grupo.id} partidoId={partidoId} golesA={marcador.A} golesB={marcador.B} />
+          </div>
+        )}
         <div className="absolute top-1 right-1 z-10">
           <IndicadorConexion grupoId={grupo.id} />
         </div>
-        <MarcadorJuego marcador={juego.estado?.marcador ?? { A: 0, B: 0 }} masUno={juego.masUno} />
+        <MarcadorJuego marcador={marcador} masUno={juego.masUno} />
       </div>
 
       {panel ? (
@@ -145,6 +158,69 @@ function BarraSoloMirar({ actualizadoEn }: { actualizadoEn: number | null }) {
       <p>Solo mirar · Lo marca otro celular</p>
       {hace !== null && <p className="text-base font-normal opacity-80">Actualizado hace {hace} s</p>}
     </div>
+  )
+}
+
+interface PropsTerminar {
+  grupoId: Id
+  partidoId: Id
+  golesA: number
+  golesB: number
+}
+
+/**
+ * "Terminar partido" chico arriba a la izquierda (no le quita lugar a los botones) + diálogo
+ * "¿Terminar el partido?" con el resultado (US-07). Es la única confirmación del Juego: cerrar
+ * no se puede deshacer.
+ */
+function TerminarPartido({ grupoId, partidoId, golesA, golesB }: PropsTerminar) {
+  const navigate = useNavigate()
+  const [confirmando, setConfirmando] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState(false)
+
+  async function terminar() {
+    if (guardando) return
+    setGuardando(true)
+    setError(false)
+    try {
+      await terminarPartido(partidoId)
+      navigate(`/g/${grupoId}/partido/${partidoId}/resumen`, { replace: true })
+    } catch {
+      setGuardando(false)
+      setError(true)
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirmando(true)}
+        className="flex min-h-12 items-center rounded-xl border-2 border-tiza/40 bg-black/60 px-3 text-base font-bold text-tiza active:bg-tiza/20"
+      >
+        Terminar partido
+      </button>
+      {confirmando && (
+        <DialogoConfirmar
+          titulo="¿Terminar el partido?"
+          texto={textoVa(golesA, golesB)}
+          confirmar="Terminar"
+          cancelar="Seguir jugando"
+          ocupado={guardando}
+          onConfirmar={() => void terminar()}
+          onCancelar={() => {
+            setConfirmando(false)
+            setError(false)
+          }}
+        />
+      )}
+      {error && (
+        <p role="alert" className="fixed inset-x-4 top-4 z-[60] rounded-2xl bg-tiza p-4 text-center text-xl font-black text-cancha">
+          No se pudo terminar el partido. Probá de nuevo.
+        </p>
+      )}
+    </>
   )
 }
 
