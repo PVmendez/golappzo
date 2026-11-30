@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import type { Partido } from '../../shared/tipos'
 import { useMarcador, useMisGrupos, usePartidoEnCurso } from '../datos/hooks'
 import { useEsteCelularMarca } from '../datos/marcador'
@@ -19,8 +19,16 @@ export function Hub() {
   const marca = useEsteCelularMarca(enCurso?.id)
   const [resultado, setResultado] = useState<ResultadoCompartir | null>(null)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const alAbrir = useAlAbrirLaApp(enCurso === undefined ? undefined : Boolean(enCurso && marca))
 
   useEffect(() => () => clearTimeout(temporizador.current), [])
+
+  // Spec 0.5: al abrir la app en el link del grupo, si este celular marca el partido en curso,
+  // directo al Juego. Mientras se lee IndexedDB no se muestra el hub (evita un parpadeo).
+  if (alAbrir.activo) {
+    if (enCurso === undefined) return null
+    if (enCurso && marca) return <Navigate to={`/g/${grupo.id}/partido/${enCurso.id}`} replace />
+  }
 
   async function compartir() {
     const r = await compartirLink(datosCompartirGrupo(grupo.nombre, grupo.id, window.location.origin))
@@ -76,6 +84,25 @@ export function Hub() {
       </main>
     </div>
   )
+}
+
+/**
+ * true si esta pantalla es la primera de la app (recién abierta en este link, o redirigida
+ * desde `/` con `state.retomar`). Después de decidir una vez, la entrada del historial se
+ * reemplaza para que volver atrás desde el Juego no vuelva a redirigir.
+ */
+function useAlAbrirLaApp(retomar: boolean | undefined) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [activo, setActivo] = useState(
+    () => location.key === 'default' || (location.state as { retomar?: boolean } | null)?.retomar === true,
+  )
+  useEffect(() => {
+    if (!activo || retomar !== false) return
+    setActivo(false)
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+  }, [activo, retomar, navigate, location.pathname, location.search])
+  return { activo }
 }
 
 /** "Partido en curso · Faltan 23:10 · 3 – 1" (spec US-03) con el marcador de los goles vivos (US-04). */

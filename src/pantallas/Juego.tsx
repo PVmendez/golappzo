@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { Equipo, Id } from '../../shared/tipos'
 import { useIntervaloSync, useJugadoresDelPartido, usePartido, useRefrescoGrupo, type JugadorDelPartido } from '../datos/hooks'
@@ -8,17 +8,23 @@ import { BotonJugador } from '../componentes/BotonJugador'
 import { IndicadorConexion } from '../componentes/IndicadorConexion'
 import { MarcadorJuego } from '../componentes/MarcadorJuego'
 import { PanelAsistencia } from '../componentes/PanelAsistencia'
+import { RelojesJuego } from '../componentes/RelojesJuego'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
 import { useAhora } from '../hooks/useAhora'
+import { useAlertasJuego } from '../hooks/useAlertasJuego'
 import { useJuego } from '../hooks/useJuego'
-import { useWakeLock } from '../hooks/useWakeLock'
+import { useWakeLock, type EstadoWakeLock } from '../hooks/useWakeLock'
+import { proximoCambioMs } from '../logica/arquero'
+import { msRestantes } from '../logica/cronometro'
 import { MAX_JUGADORES_UNA_COLUMNA, textoDeshacer } from '../logica/juego'
+import { desbloquearAudio } from '../logica/sonido'
 import { useGrupoCargado } from './CargaGrupo'
 
 /**
  * Juego `/g/:grupoId/partido/:partidoId`: marcador, botones de jugadores (un toque = gol,
- * US-04), panel de asistencia (US-09) y "Deshacer" sin confirmación (US-05). Si otro celular
- * marca el partido, modo "Solo mirar" (spec 0.6) con "Tomar el marcador".
+ * US-04), panel de asistencia (US-09), "Deshacer" sin confirmación (US-05), cronómetro y
+ * pantalla encendida (US-06) y alerta de cambio de arquero (US-10). Si otro celular marca el
+ * partido, modo "Solo mirar" (spec 0.6) con "Tomar el marcador".
  */
 export function Juego() {
   const grupo = useGrupoCargado()
@@ -29,7 +35,21 @@ export function Juego() {
   const juego = useJuego(partidoId, jugadores, marca)
   const enCurso = partido ? partido.terminadoEn === null : false
 
-  useWakeLock(enCurso)
+  const ahora = useAhora(1000)
+  const wakeLock = useWakeLock(enCurso)
+  const avisoWakeLock = useAvisoWakeLock(wakeLock)
+  const { cartelArquero, cerrarCartelArquero } = useAlertasJuego(partido, marca, ahora)
+  // iOS/Android: el audio se habilita con una activación de usuario (click, no pointerdown).
+  // Al retomar el partido, cada toque del Juego lo reintenta hasta que el contexto suena.
+  const audioDesbloqueado = useRef(false)
+  const alTocar = () => {
+    if (audioDesbloqueado.current) return
+    void Promise.resolve(desbloquearAudio())
+      .then((listo) => {
+        if (listo === true) audioDesbloqueado.current = true
+      })
+      .catch(() => undefined)
+  }
   // Marcando: sube cada 10 s (spec 0.4). Mirando: baja el grupo cada 15 s (spec 0.6).
   useIntervaloSync(marca ? grupo.id : undefined, INTERVALO_SYNC_JUEGO_MS)
   const { actualizadoEn } = useRefrescoGrupo(grupo.id, { partidoId, activo: enCurso })
@@ -50,14 +70,39 @@ export function Juego() {
   const panel = marca ? juego.panel : null
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col gap-2 overflow-hidden p-2">
+    <div
+      onClickCapture={alTocar}
+      className="mx-auto flex h-dvh w-full max-w-3xl flex-col gap-1 overflow-hidden p-1"
+    >
       <h1 className="sr-only">Partido de {grupo.nombre}</h1>
       {!marca && <BarraSoloMirar actualizadoEn={actualizadoEn} />}
+      {partido && (
+        <RelojesJuego msRestantes={msRestantes(partido, ahora)} msArquero={proximoCambioMs(partido, ahora)} />
+      )}
+      {/* Área del marcador: el cartel de arquero y el aviso de Wake Lock van acá, nunca sobre los botones. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div className="absolute top-1 right-1 z-10">
           <IndicadorConexion grupoId={grupo.id} />
         </div>
         <MarcadorJuego marcador={juego.estado?.marcador ?? { A: 0, B: 0 }} masUno={juego.masUno} />
+        {cartelArquero && (
+          <button
+            type="button"
+            onClick={cerrarCartelArquero}
+            className="animar-parpadeo absolute inset-0 z-20 flex items-center justify-center rounded-2xl border-4 border-tiza bg-white px-3 text-center text-[clamp(2.25rem,12vw,6rem)] leading-none font-black text-black"
+          >
+            Cambio de arquero
+          </button>
+        )}
+        {avisoWakeLock.visible && (
+          <button
+            type="button"
+            onClick={avisoWakeLock.cerrar}
+            className="absolute inset-x-2 bottom-2 z-10 rounded-xl bg-equipo-b px-3 py-2 text-center text-base leading-tight font-bold text-cancha shadow-xl"
+          >
+            Tu celular puede apagar la pantalla. Subí el tiempo de bloqueo.
+          </button>
+        )}
       </div>
 
       {panel ? (
@@ -73,7 +118,7 @@ export function Juego() {
             <ColumnaEquipo
               key={equipo}
               equipo={equipo}
-              jugadores={jugadores}
+              jugadores={partido ? jugadores : undefined}
               goles={goles}
               marca={marca}
               destelloId={juego.destelloId}
@@ -105,6 +150,25 @@ export function Juego() {
       )}
     </div>
   )
+}
+
+const DURACION_AVISO_WAKE_LOCK_MS = 15_000
+
+/**
+ * Aviso "Tu celular puede apagar la pantalla…" (spec US-06): una sola vez por visita al Juego
+ * si no hay Wake Lock o lo rechazan. Se va al tocarlo o a los 15 s y no vuelve.
+ */
+function useAvisoWakeLock(estado: EstadoWakeLock) {
+  const [fase, setFase] = useState<'nunca' | 'visible' | 'cerrado'>('nunca')
+  useEffect(() => {
+    if (estado === 'no-disponible' && fase === 'nunca') setFase('visible')
+  }, [estado, fase])
+  useEffect(() => {
+    if (fase !== 'visible') return
+    const id = setTimeout(() => setFase('cerrado'), DURACION_AVISO_WAKE_LOCK_MS)
+    return () => clearTimeout(id)
+  }, [fase])
+  return { visible: fase === 'visible', cerrar: () => setFase('cerrado') }
 }
 
 interface PropsColumna {
