@@ -73,12 +73,24 @@ export async function registrarGol(partidoId: Id, jugadorId: Id): Promise<Evento
  * (no escribe nada). Tira EventoInvalidoError si el partido no está o terminó.
  */
 export async function deshacerUltimoGol(partidoId: Id): Promise<Evento | null> {
+  return (await deshacerUltimoGolConGoleador(partidoId))?.deshacer ?? null
+}
+
+/**
+ * Igual que deshacerUltimoGol, pero devuelve también el jugador del gol anulado (para el aviso
+ * "Gol de Pedro anulado" sin depender de que la lectura reactiva haya llegado). null si no
+ * había goles vivos.
+ */
+export async function deshacerUltimoGolConGoleador(
+  partidoId: Id,
+): Promise<{ deshacer: Evento; goleadorId: Id | null } | null> {
   return db.transaction('rw', tablas(), async () => {
     const partido = await partidoEnCursoPorId(partidoId)
     const previos = await eventosDelPartido(partidoId)
     const gol = ultimoGolVigente(previos)
     if (!gol) return null
-    return agregar(partido, previos, 'deshacer', null, gol.id)
+    const deshacer = await agregar(partido, previos, 'deshacer', null, gol.id)
+    return { deshacer, goleadorId: gol.jugadorId }
   })
 }
 

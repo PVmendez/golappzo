@@ -10,6 +10,8 @@ export const DURACION_AVISO_ANULADO_MS = 2000
 export const DURACION_MAS_UNO_MS = 1500
 /** Destello blanco del botón tocado. */
 export const DURACION_DESTELLO_MS = 300
+/** Dos toques al mismo jugador en menos de esto son un doble toque (un solo gol). */
+export const DOBLE_TOQUE_MS = 400
 /** Vibración al registrar un gol. */
 export const VIBRACION_GOL_MS = 100
 

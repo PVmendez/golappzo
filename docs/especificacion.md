@@ -48,8 +48,10 @@ Al entrar a cualquier `/g/:grupoId/...`:
 
 - Toda escritura va a IndexedDB + cola `pendientes` y se manda con `POST /sync` al abrir,
   al volver `online`, después de cada escritura si hay señal y cada 10 s en la pantalla de
-  Juego (en el resto de la app, cada 30 s). El intervalo de 10 s del Juego se implementa con
-  US-04, que es cuando el Juego empieza a escribir goles.
+  Juego (en el resto de la app, cada 30 s). El Juego no levanta otro loop: mientras está
+  abierto en modo marcar registra un "intervalo preferido" de 10 s para el grupo y el loop de
+  sincronización del grupo usa el menor entre su intervalo y los preferidos (la capa de datos
+  no conoce las rutas).
 - Indicador en la barra superior de todas las pantallas (en Juego, chico en una esquina):
   sin señal y con pendientes → "Sin señal · N sin subir"; con señal y pendientes →
   "Subiendo…"; sin pendientes → nada.
@@ -307,14 +309,15 @@ De arriba a abajo, todo visible sin scroll:
    debajo "Equipo A" / "Equipo B" (US-06).
 3. **Botones de jugadores**: dos columnas (izquierda A, derecha B), fondo del color del
    equipo, texto oscuro. Cada botón: nombre grande y, si hizo goles, "· 2". Orden
-   alfabético. Alto de cada botón ≥ 1/7 del alto de pantalla; si un equipo tiene más de 5
-   jugadores, sus botones se reparten en dos subcolumnas para que entren.
+   alfabético. Alto de cada botón ≥ 1/7 del alto de pantalla; si un equipo tiene más de 4
+   jugadores, sus botones se reparten en dos subcolumnas para que entren (con 5 en una
+   columna, en 640 px el marcador quedaba de unos 60 px).
 4. **Barra inferior**: "Deshacer" (US-05).
 
 Al tocar un jugador:
 - El gol se guarda y el marcador y su contador cambian en < 1 s (sin esperar red).
-- Confirmación: el botón destella en blanco ~300 ms, aparece "+1" sobre él y vibra 100 ms
-  (`navigator.vibrate`, si existe).
+- Confirmación: el botón destella en blanco ~300 ms, aparece un "+1" grande sobre el número
+  de su equipo en el marcador (~1,5 s) y vibra 100 ms (`navigator.vibrate`, si existe).
 - Se abre el panel de asistencia (US-09).
 
 ### Datos
@@ -444,8 +447,9 @@ Pausar el cronómetro; modo de bajo consumo y aviso de batería baja.
 ### Panel de asistencia (en el Juego, tras cada gol)
 - Reemplaza el área de botones de jugadores (marcador, cronómetro y "Deshacer" siguen
   visibles). Título "¿Quién asistió a Juan?".
-- Botones grandes con los compañeros de equipo del goleador (mismo color), y un botón "Sin
-  asistencia" con borde.
+- Botones grandes con los compañeros de equipo del goleador (mismo color, con su contador
+  de asistencias), y un botón "Sin asistencia" con borde. Con más de 4 compañeros, en dos
+  columnas (mismo criterio que US-04).
 - Barra de cuenta regresiva de 5 s. Al llegar a 0 se cierra solo: gol sin asistencia.
 - Tocar un compañero registra la asistencia y vuelve a los botones de jugadores.
 - Si el goleador es el único de su equipo, no se abre el panel.
