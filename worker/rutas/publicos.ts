@@ -52,7 +52,7 @@ export async function listarPublicos(db: D1Database, url: URL): Promise<Response
       `SELECT g.id_publico, g.nombre,
               (SELECT COUNT(*) FROM jugadores j WHERE j.grupo_id = g.id) AS jugadores,
               (SELECT COUNT(*) FROM partidos p WHERE p.grupo_id = g.id AND p.terminado_en IS NOT NULL) AS partidos,
-              (SELECT MAX(p.terminado_en) FROM partidos p WHERE p.grupo_id = g.id) AS ultimo
+              (SELECT MAX(p.terminado_en) FROM partidos p WHERE p.grupo_id = g.id AND p.terminado_en IS NOT NULL) AS ultimo
        FROM grupos g
        WHERE g.publico = 1 AND g.id_publico IS NOT NULL AND g.nombre_busqueda LIKE ?1 ESCAPE '\\'
        ORDER BY ultimo IS NULL, ultimo DESC, g.nombre_busqueda, g.id_publico

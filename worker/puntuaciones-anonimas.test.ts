@@ -182,6 +182,25 @@ describe('POST /sync con puntuaciones anónimas (US-12)', () => {
     expect(nombres).toContain('Fede')
   })
 
+  it('tope: un jugador no recibe más de (jugadores del partido − 1) puntuaciones nuevas; cambiar una existente siempre pasa', async () => {
+    // P1 tiene 4 jugadores: Juan puede recibir como mucho 3 puntuaciones
+    const primeras = [pu('Pedro', 'Juan', 4), pu('Nico', 'Juan', 5), pu('Tincho', 'Juan', 3)]
+    expect((await subirLote(nube, g.grupo.id, lote(primeras))).status).toBe(200)
+    // Un celular reinstalado (o alguien con el link) manda ids nuevos para el mismo "a"
+    const extras = [pu('Pedro', 'Juan', 1), pu('Nico', 'Juan', 1)]
+    expect((await subirLote(nube, g.grupo.id, lote(extras))).status).toBe(200)
+    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Juan'))).toHaveLength(3)
+    expect(puntuacionesEnLaNube(nube, p1().id).map((f) => f.id)).not.toEqual(expect.arrayContaining([extras[0].id]))
+    // Cambiar una que ya existe sigue andando
+    const cambio = { ...primeras[0], estrellas: 2, actualizadoEn: primeras[0].actualizadoEn + HORA }
+    expect((await subirLote(nube, g.grupo.id, lote([cambio]))).status).toBe(200)
+    expect(puntuacionesEnLaNube(nube, p1().id).find((f) => f.id === cambio.id)?.estrellas).toBe(2)
+    // Y el tope cuenta también dentro de un mismo lote (a Pedro: 4 nuevas, entran 3)
+    const aPedro = ['Juan', 'Nico', 'Tincho', 'Juan'].map((de) => pu(de, 'Pedro', 4))
+    expect((await subirLote(nube, g.grupo.id, lote(aPedro))).status).toBe(200)
+    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Pedro'))).toHaveLength(3)
+  })
+
   it('un id con caracteres raros es un lote inválido (400)', async () => {
     const res = await subirLote(nube, g.grupo.id, lote([{ ...pu('Juan', 'Pedro', 4), id: 'no vale; DROP' }]))
     expect(res.status).toBe(400)
