@@ -7,6 +7,39 @@
     <meta name="theme-color" content="#05070d" />
     <link rel="preload" href="/src/fuentes/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin />
     <title>GolAPPzo</title>
+    <script>
+      // Si después de un deploy este index.html (viejo, de caché) pide un bundle que ya no existe,
+      // se borra el service worker y su caché y se recarga una vez para traer la versión nueva.
+      (function () {
+        var K = 'golappzo-recarga'
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target
+            if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return
+            if ((t.src || t.href || '').indexOf('/assets/') < 0) return
+            try {
+              if (sessionStorage.getItem(K)) return
+              sessionStorage.setItem(K, '1')
+            } catch (_) {
+              return
+            }
+            var recargar = function () { location.reload() }
+            var sw = navigator.serviceWorker && navigator.serviceWorker.getRegistrations
+              ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister() })) })
+              : Promise.resolve()
+            var cachesViejos = window.caches
+              ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k) })) })
+              : Promise.resolve()
+            Promise.all([sw, cachesViejos]).then(recargar, recargar)
+          },
+          true,
+        )
+        window.addEventListener('load', function () {
+          setTimeout(function () { try { sessionStorage.removeItem(K) } catch (_) {} }, 10000)
+        })
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

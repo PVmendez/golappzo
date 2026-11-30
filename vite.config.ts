@@ -15,6 +15,8 @@ export default defineConfig({
         // Fuentes y el ícono también van al precache: sin señal la app se ve igual (offline primero).
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
+        // Al activar un service worker nuevo se borra el precache del deploy anterior.
+        cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
