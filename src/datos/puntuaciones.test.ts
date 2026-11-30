@@ -14,6 +14,8 @@
 //       // transacción. actualizadoEn = Date.now(). Tira PuntuacionInvalidaError sin escribir si:
 //       // estrellas no es entero de 1 a 5, de = a, de o a no jugaron el partido, el partido no está,
 //       // sigue en curso o pasaron más de 24 h desde terminadoEn.
+//       // US-12 (#19): cada puntuación lleva `id` (aleatorio, se genera una vez por (partido, de, a)
+//       // y se reutiliza al cambiar las estrellas). Viaja en el lote; la nube no guarda `de`.
 //     misPuntuaciones(partidoId, deJugadorId): Promise<Record<Id, number>>   // aJugadorId → estrellas
 //     usePuntuacionesPromedio(grupoId): Record<Id, { cantidad: number; suma: number }> | undefined
 //       // agregados por jugador que bajó GET /api/grupos/:id (campo `estrellas`)
@@ -104,6 +106,7 @@ describe('puntuar (US-11)', () => {
 
     // Entonces la puntuación queda guardada
     const esperada: Puntuacion = {
+      id: expect.any(String),
       partidoId: partido.id,
       deJugadorId: ids['Juan'],
       aJugadorId: ids['Pedro'],
@@ -119,7 +122,7 @@ describe('puntuar (US-11)', () => {
     // Y se sube a la nube
     expect(await sincronizar(grupo.id, { fetch: nube.fetch })).toMatchObject({ ok: true, rechazados: 0 })
     expect(puntuacionesEnLaNube(nube, partido.id)).toEqual([
-      { de_jugador_id: ids['Juan'], a_jugador_id: ids['Pedro'], estrellas: 4, actualizado_en: TERMINO + HORA },
+      { id: p.id, a_jugador_id: ids['Pedro'], estrellas: 4, actualizado_en: TERMINO + HORA },
     ])
   })
 
@@ -129,9 +132,13 @@ describe('puntuar (US-11)', () => {
     await puntuar(partido.id, ids['Juan'], ids['Pedro'], 4)
     await sincronizar(grupo.id, { fetch: nube.fetch })
 
+    const [primera] = await tablaPuntuaciones().toArray()
+
     // Cuando toco la tercera estrella
     vi.setSystemTime(TERMINO + 2 * HORA)
-    await puntuar(partido.id, ids['Juan'], ids['Pedro'], 3)
+    const cambiada = await puntuar(partido.id, ids['Juan'], ids['Pedro'], 3)
+    // (US-12: misma puntuación, mismo id)
+    expect(cambiada.id).toBe(primera.id)
 
     // Entonces queda en 3 y hay una sola puntuación de Juan a Pedro para ese partido
     expect(await tablaPuntuaciones().toArray()).toEqual([
@@ -139,7 +146,7 @@ describe('puntuar (US-11)', () => {
     ])
     expect(await misPuntuaciones(partido.id, ids['Juan'])).toEqual({ [ids['Pedro']]: 3 })
     await sincronizar(grupo.id, { fetch: nube.fetch })
-    expect(puntuacionesEnLaNube(nube, partido.id)).toEqual([expect.objectContaining({ estrellas: 3 })])
+    expect(puntuacionesEnLaNube(nube, partido.id)).toEqual([expect.objectContaining({ id: primera.id, estrellas: 3 })])
   })
 
   it('puntuar sin señal', async () => {
@@ -239,7 +246,7 @@ describe('usePuntuacionesPromedio (agregados anónimos de la nube)', () => {
       partidoJugadores: [],
       eventos: [],
       puntuaciones: [
-        { partidoId: partido.id, deJugadorId: ids['Nico'], aJugadorId: ids['Pedro'], estrellas: 3, actualizadoEn: TERMINO + HORA },
+        { id: crypto.randomUUID(), partidoId: partido.id, deJugadorId: ids['Nico'], aJugadorId: ids['Pedro'], estrellas: 3, actualizadoEn: TERMINO + HORA },
       ],
     })
     expect(res.status).toBe(200)
@@ -252,5 +259,55 @@ describe('usePuntuacionesPromedio (agregados anónimos de la nube)', () => {
     await waitFor(() => expect(result.current?.[ids['Pedro']]).toEqual({ cantidad: 2, suma: 7 }))
     // Y la puntuación de Nico no está en el celular: solo las propias
     expect((await tablaPuntuaciones().toArray()).map((p) => p.deJugadorId)).toEqual([ids['Juan']])
+  })
+})
+
+describe('puntuaciones anónimas (US-12 #19)', () => {
+  it('las estrellas siguen siendo anónimas: el celular sube id y deJugadorId, la nube guarda solo id, a quién y estrellas', async () => {
+    // Dado que entré con Google, vinculé a Juan y el partido terminó hace 1 hora
+    const { grupo, ids, partido } = await partidoTerminado()
+
+    // Cuando puntúo a Pedro y a Nico
+    const aPedro = await puntuar(partido.id, ids['Juan'], ids['Pedro'], 4)
+    const aNico = await puntuar(partido.id, ids['Juan'], ids['Nico'], 2)
+    expect(await sincronizar(grupo.id, { fetch: nube.fetch })).toMatchObject({ ok: true, rechazados: 0 })
+
+    // Entonces cada puntuación tiene su propio id
+    expect(aPedro.id).toEqual(expect.any(String))
+    expect(aNico.id).toEqual(expect.any(String))
+    expect(aPedro.id).not.toBe(aNico.id)
+    // Y el lote viajó con id y deJugadorId (la nube lo usa solo para validar)
+    const lotes = nube.pedidos.filter((p) => p.ruta.endsWith('/sync')).map((p) => p.cuerpo as { puntuaciones?: Puntuacion[] })
+    const subidas = lotes.flatMap((l) => l.puntuaciones ?? [])
+    expect(subidas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: aPedro.id, deJugadorId: ids['Juan'], aJugadorId: ids['Pedro'], estrellas: 4 }),
+        expect.objectContaining({ id: aNico.id, deJugadorId: ids['Juan'], aJugadorId: ids['Nico'], estrellas: 2 }),
+      ]),
+    )
+    // Y en la nube no queda quién las dio
+    expect(puntuacionesEnLaNube(nube, partido.id).map((f) => [f.id, f.a_jugador_id, f.estrellas]).sort()).toEqual(
+      [
+        [aPedro.id, ids['Pedro'], 4],
+        [aNico.id, ids['Nico'], 2],
+      ].sort(),
+    )
+  })
+
+  it('cambiar las estrellas varias veces deja una sola puntuación en la nube con el mismo id', async () => {
+    const { grupo, ids, partido } = await partidoTerminado()
+    const primera = await puntuar(partido.id, ids['Juan'], ids['Pedro'], 4)
+    await sincronizar(grupo.id, { fetch: nube.fetch })
+    vi.setSystemTime(TERMINO + 2 * HORA)
+    await puntuar(partido.id, ids['Juan'], ids['Pedro'], 2)
+    vi.setSystemTime(TERMINO + 3 * HORA)
+    const ultima = await puntuar(partido.id, ids['Juan'], ids['Pedro'], 5)
+    await sincronizar(grupo.id, { fetch: nube.fetch })
+
+    expect(ultima.id).toBe(primera.id)
+    expect(await tablaPuntuaciones().count()).toBe(1)
+    expect(puntuacionesEnLaNube(nube, partido.id)).toEqual([
+      { id: primera.id, a_jugador_id: ids['Pedro'], estrellas: 5, actualizado_en: TERMINO + 3 * HORA },
+    ])
   })
 })

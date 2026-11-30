@@ -338,7 +338,7 @@ describe('Estadísticas del grupo (US-08)', () => {
     const d = nuevoDatos({ Juan: false, Pedro: false })
     const p = agregarPartido(d, ULTIMO, { Juan: 'A', Pedro: 'B' })
     await guardarLocal(d)
-    const propia: Puntuacion = { partidoId: p.id, deJugadorId: d.ids['Pedro'], aJugadorId: d.ids['Juan'], estrellas: 4, actualizadoEn: ULTIMO + 2 * HORA }
+    const propia: Puntuacion = { id: crypto.randomUUID(), partidoId: p.id, deJugadorId: d.ids['Pedro'], aJugadorId: d.ids['Juan'], estrellas: 4, actualizadoEn: ULTIMO + 2 * HORA }
     await db.puntuaciones.put(propia)
 
     // Cuando abro "Estadísticas"
@@ -495,6 +495,7 @@ describe('Estadísticas con datos de otro celular (US-08, spec 0.3)', () => {
     const { grupo, jugadores, partidos, pjs, eventos } = d
     expect((await subirLote(nube, grupo.id, { grupo, jugadores, partidos, partidoJugadores: pjs, eventos })).status).toBe(200)
     const puntuacion = (de: string, a: string, estrellas: number): Puntuacion => ({
+      id: crypto.randomUUID(), // US-12: la nube descarta las puntuaciones sin id
       partidoId: p4.id,
       deJugadorId: d.ids[de],
       aJugadorId: d.ids[a],

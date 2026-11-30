@@ -6,15 +6,30 @@ import { crearD1EnMemoria, type D1Memoria } from './d1-memoria'
 
 export interface Nube {
   d1: D1Memoria
-  env: { DB: unknown; ASSETS: { fetch: (r: Request) => Promise<Response> } }
+  env: { DB: unknown; ASSETS: { fetch: (r: Request) => Promise<Response> }; GOOGLE_CLIENT_ID?: string }
   fetch: typeof fetch
   /** Requests que llegaron a la nube (método + ruta), para verificar lo que mandó la app. */
   pedidos: { metodo: string; ruta: string; cuerpo: unknown }[]
 }
 
-export function crearNube(): Nube {
+export interface OpcionesNube {
+  /** US-12: client ID de Google (var GOOGLE_CLIENT_ID). Sin él, el login queda apagado. */
+  googleClientId?: string
+}
+
+/** JSON si se puede; si no (p. ej. un test que manda texto plano a propósito), el texto tal cual. */
+function leerCuerpo(texto: string): unknown {
+  try {
+    return JSON.parse(texto)
+  } catch {
+    return texto
+  }
+}
+
+export function crearNube(opciones: OpcionesNube = {}): Nube {
   const d1 = crearD1EnMemoria()
-  const env = { DB: d1, ASSETS: { fetch: async () => new Response('app') } }
+  const env: Nube['env'] = { DB: d1, ASSETS: { fetch: async () => new Response('app') } }
+  if (opciones.googleClientId !== undefined) env.GOOGLE_CLIENT_ID = opciones.googleClientId
   const pedidos: Nube['pedidos'] = []
 
   const fetchNube = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
@@ -26,7 +41,7 @@ export function crearNube(): Nube {
     pedidos.push({
       metodo: request.method,
       ruta: new URL(url).pathname,
-      cuerpo: texto ? JSON.parse(texto) : undefined,
+      cuerpo: texto ? leerCuerpo(texto) : undefined,
     })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return worker.fetch(request as any, env as any, {} as any)
@@ -88,17 +103,18 @@ export function eventosEnLaNube(
 }
 
 /**
- * Puntuaciones de un partido guardadas en la nube, leídas directo de D1 (US-11). Ordenadas
- * por quién puntúa y a quién. Solo para tests: la API nunca devuelve esto.
+ * Puntuaciones de un partido guardadas en la nube, leídas directo de D1. Desde US-12 (#19) la
+ * tabla es `puntuaciones_anonimas` y no tiene quién puntuó. Ordenadas por a quién, estrellas e
+ * id. Solo para tests: la API nunca devuelve esto.
  */
 export function puntuacionesEnLaNube(
   nube: Nube,
   partidoId: string,
-): { de_jugador_id: string; a_jugador_id: string; estrellas: number; actualizado_en: number }[] {
+): { id: string; a_jugador_id: string; estrellas: number; actualizado_en: number }[] {
   return nube.d1.sqlite
     .prepare(
-      `SELECT de_jugador_id, a_jugador_id, estrellas, actualizado_en FROM puntuaciones
-       WHERE partido_id = ? ORDER BY de_jugador_id, a_jugador_id`,
+      `SELECT id, a_jugador_id, estrellas, actualizado_en FROM puntuaciones_anonimas
+       WHERE partido_id = ? ORDER BY a_jugador_id, estrellas, id`,
     )
     .all(partidoId)
     .map((f) => ({ ...(f as ReturnType<typeof puntuacionesEnLaNube>[number]) }))
