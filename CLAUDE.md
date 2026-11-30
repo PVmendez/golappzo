@@ -6,7 +6,7 @@ jugador, guardados en la nube y compartidos por link sin cuentas.
 
 - Producto (problema, personas, story map, historias con Gherkin, PRD): `docs/producto.md`
 - Arquitectura, modelo de datos y contrato de la API: `docs/arquitectura.md`
-- Backlog: issues de GitHub con label `historia` (US-01..US-10 son el MVP)
+- Backlog: issues de GitHub con label `historia` (US-01..US-11 son el MVP)
 
 Idioma: todo en español rioplatense (UI, nombres de dominio, commits, PRs). El código usa
 nombres de dominio en español (`jugador`, `partido`, `gol`) y palabras técnicas en inglés
@@ -33,7 +33,7 @@ acá.
 
 1. **Elegir.** La historia abierta con el número más bajo entre las que tienen label
    `historia` y cuyas dependencias (línea "Depende de" del issue) ya están cerradas, o la
-   que pida Pablo. Orden esperado del MVP: #1, #3, #2, #4, #5, #6, #9, #10, #7, #8.
+   que pida Pablo. Orden esperado del MVP: #1, #3, #2, #4, #5, #6, #9, #10, #7, #12, #8.
    Leer el issue completo y su sección en `docs/producto.md`.
 2. **Rama.** Desde `main` actualizado: `us-XX-descripcion-corta`.
 3. **Planear.** Escribir en el chat un plan corto: tareas, qué subagente hace cada una,
@@ -63,7 +63,9 @@ seguir.
 - **Deshacer sin confirmar** (aunque el Gherkin de US-05 en el doc diga "confirmo", lo
   decidido es sin confirmación).
 - **Asistencia opcional:** se puede saltear y desaparece sola a los 5 s.
-- **Solo goles y asistencias.** No agregar otros datos del partido.
+- **Durante el partido, solo goles y asistencias.** No agregar otros datos que frenen el
+  juego. La puntuación con estrellas (US-11, #12) se hace después del partido, desde el
+  celular de cada jugador.
 - **Offline primero.** Ningún gol, partido ni cronómetro se pierde si se corta la señal o
   se cierra la app. Todo se escribe primero en IndexedDB y después se sincroniza.
 - **Se lee a 15 m de noche:** alto contraste, números enormes, botones de al menos 1/7
