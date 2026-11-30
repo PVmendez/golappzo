@@ -52,3 +52,24 @@ export function grupoEnLaNube(nube: Nube, grupoId: string): { id: string; nombre
   const fila = nube.d1.sqlite.prepare('SELECT id, nombre FROM grupos WHERE id = ?').get(grupoId)
   return fila ? { ...(fila as { id: string; nombre: string }) } : undefined
 }
+
+/** Partidos guardados en la nube para un grupo, leídos directo de D1 (US-03). */
+export function partidosEnLaNube(
+  nube: Nube,
+  grupoId: string,
+): { id: string; formato: number; duracion_min: number; cambio_arquero_min: number; terminado_en: number | null }[] {
+  return nube.d1.sqlite
+    .prepare(
+      'SELECT id, formato, duracion_min, cambio_arquero_min, terminado_en FROM partidos WHERE grupo_id = ? ORDER BY empezado_en',
+    )
+    .all(grupoId)
+    .map((f) => ({ ...(f as ReturnType<typeof partidosEnLaNube>[number]) }))
+}
+
+/** Jugadores de un partido con su equipo, leídos directo de D1 (US-03). */
+export function partidoJugadoresEnLaNube(nube: Nube, partidoId: string): { jugador_id: string; equipo: string }[] {
+  return nube.d1.sqlite
+    .prepare('SELECT jugador_id, equipo FROM partido_jugadores WHERE partido_id = ? ORDER BY jugador_id')
+    .all(partidoId)
+    .map((f) => ({ ...(f as { jugador_id: string; equipo: string }) }))
+}
