@@ -62,8 +62,10 @@ Un partido está **en curso** si `terminadoEn` es nulo. Hay a lo sumo uno por gr
 (US-03 no deja armar otro).
 - Al abrir la app (`/` o `/g/:grupoId`), si hay un partido en curso y este celular tiene
   `golappzo:marcador:<partidoId>`, se va **directo** a `/g/:grupoId/partido/:partidoId`.
-  Se implementa con US-06 (escenario "cronómetro tras cerrar la app"); hasta entonces se
-  vuelve al Juego con "Volver al partido" del hub.
+  Solo en la primera pantalla de la app (recién abierta, o `/` que redirige al grupo): si
+  después se navega al hub desde dentro de la app, se muestra el hub con "Volver al
+  partido" y volver atrás desde el Juego no redirige otra vez. Con varios grupos, `/` entra
+  al Juego del grupo que tenga el partido en curso; `/?nuevo` nunca redirige.
 - La pantalla de Juego se reconstruye entera desde IndexedDB: marcador y contadores desde
   los eventos, cronómetro desde `empezadoEn` (no se pausa nunca), intervalo de arquero desde
   `cambioArqueroMin`. Se vuelve a pedir Wake Lock.
@@ -306,7 +308,7 @@ De arriba a abajo, todo visible sin scroll:
 1. **Barra superior** (≈8% del alto): cronómetro "Faltan 36:19" a la izquierda, "Arquero
    2:19" en el centro (US-10), "Terminar partido" a la derecha (botón con borde, US-07).
 2. **Marcador** (≈25% del alto): "3 – 1", el número de A en verde y el de B en ámbar,
-   debajo "Equipo A" / "Equipo B" (US-06).
+   "Equipo A" / "Equipo B" chicos en las esquinas de abajo de la caja negra (US-06).
 3. **Botones de jugadores**: dos columnas (izquierda A, derecha B), fondo del color del
    equipo, texto oscuro. Cada botón: nombre grande y, si hizo goles, "· 2". Orden
    alfabético. Alto de cada botón ≥ 1/7 del alto de pantalla; si un equipo tiene más de 4
@@ -406,15 +408,20 @@ Rehacer; deshacer un gol que no sea el último vivo; deshacer solo la asistencia
 
 ### Pantalla (Juego)
 - Dígitos del marcador de al menos 20% del alto de pantalla, en negrita, fondo negro;
-  contraste ≥ 7:1.
+  contraste ≥ 7:1. Si algún equipo llega a dos dígitos, los números se achican lo justo para
+  entrar a lo ancho (≈15–17% del alto con "10 – 10"). "Equipo A" / "Equipo B" van chicos en
+  las esquinas de abajo del marcador, sin robarle alto a los números.
 - Cronómetro: cuenta regresiva "Faltan MM:SS" desde 60:00, calculada siempre como
   `duracionMin·60000 − (ahora − empezadoEn)`; dígitos ≥ 5% del alto. Al llegar a cero muestra
   "¡Tiempo!" y se queda así; el partido sigue abierto hasta "Terminar partido". Al llegar a
-  cero suena y vibra una vez (mismo sonido que US-10) con el texto "¡Tiempo!".
+  cero suena y vibra una vez (mismo sonido que US-10, vibración más larga
+  `[600, 200, 600, 200, 600]` para distinguirla) con el texto "¡Tiempo!". Si la app se abre
+  más de 60 s después del final, muestra "¡Tiempo!" sin sonar ni vibrar.
 - Wake Lock: se pide al entrar al Juego (marcar o mirar), se vuelve a pedir en cada
   `visibilitychange` a visible y se suelta al salir o terminar. Si el navegador no lo
-  soporta o lo rechaza, aviso chico una sola vez: "Tu celular puede apagar la pantalla.
-  Subí el tiempo de bloqueo."
+  soporta o lo rechaza, aviso chico una sola vez por entrada al Juego, abajo del área del
+  marcador: "Tu celular puede apagar la pantalla. Subí el tiempo de bloqueo." Se va solo a
+  los 15 s o al tocarlo.
 
 ### Criterios de aceptación
 ```gherkin
@@ -491,11 +498,12 @@ Asistencia de un rival; cambiar la asistencia después.
 
 ### Pantalla (Juego)
 - En la barra superior, "Arquero M:SS": tiempo hasta el próximo cambio, calculado desde
-  `empezadoEn` y `cambioArqueroMin` (no con temporizadores acumulados).
+  `empezadoEn` y `cambioArqueroMin` (no con temporizadores acumulados). Después del último
+  cambio antes del final, el contador desaparece.
 - Cambios en los minutos N, 2N, 3N… menores que `duracionMin`. Si un cambio cae justo en el
   minuto 60, no hay alerta de arquero: solo la de "¡Tiempo!" (US-06).
-- Alerta: cartel "Cambio de arquero" en letras grandes sobre el área del marcador
-  (no tapa los botones de jugadores), parpadeando en blanco; sonido de tres pitidos (Web
+- Alerta: cartel "Cambio de arquero" en letras grandes que tapa el área del marcador
+  (nunca los botones de jugadores ni "Deshacer"), parpadeando en blanco; sonido de tres pitidos (Web
   Audio) y vibración `[300, 150, 300]`. Se va solo a los 10 s o al tocarlo.
 - El audio se desbloquea con el toque de "Empezar partido" (y con el primer toque en el
   Juego al retomar), por la restricción de iOS.
