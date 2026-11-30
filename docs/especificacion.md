@@ -101,17 +101,22 @@ MVP: **un solo celular marca; los demás miran.**
 - Con un solo grupo: redirige a `/g/:grupoId` (o al Juego, ver 0.5).
 - Con varios: "Tus grupos" (lista por último uso, tocar abre el hub) y abajo el mismo
   formulario con título "Crear otro grupo".
+- `/?nuevo` (viene del hub): nunca redirige. Muestra "Tus grupos" (aunque haya uno solo) y
+  el formulario con título "Crear otro grupo".
 
 **Grupo (hub) `/g/:grupoId`**
 - Título: nombre del grupo.
 - Avisos arriba (si aplican): partido en curso (US-03/0.6), puntuar (US-11).
 - Botones grandes en columna: "Armar partido", "Estadísticas", "Jugadores", "Compartir link".
+- Al pie, chico (link de texto, no botón grande, al menos 48 px de alto): "Crear otro grupo"
+  si este celular tiene un solo grupo, "Cambiar de grupo" si tiene varios. Lleva a `/?nuevo`.
 - "Compartir link": Web Share API con texto "Sumate al grupo <nombre> en GolAPPzo" y la URL
   `<origen>/g/<grupoId>`; si no hay Web Share, copia al portapapeles y muestra "Link
   copiado".
 
 **Jugadores `/g/:grupoId/jugadores`**
-- Título "Jugadores" y contador "12 jugadores".
+- Título "Jugadores" y contador "12 jugadores": cuenta solo los habituales (los invitados
+  no suman).
 - Campo "Nombre o apodo" + botón "Agregar". Enter también agrega; el campo se vacía y
   conserva el foco para cargar el siguiente.
 - Lista alfabética de habituales. Debajo, si hay, sección "Invitados" con los jugadores
@@ -157,6 +162,13 @@ Escenario: reabrir la app
   Dado que ya creé un grupo en este celular
   Cuando abro la app en "/"
   Entonces entro directo al hub de mi grupo
+
+Escenario: crear un segundo grupo
+  Dado que tengo un solo grupo en este celular y estoy en su hub
+  Cuando toco "Crear otro grupo"
+  Entonces veo "Tus grupos" con mi grupo y el formulario "Crear otro grupo"
+  Y al crear "Fútbol de los jueves" voy a sus Jugadores
+  Y al abrir la app en "/" veo los dos en "Tus grupos"
 ```
 
 ### Fuera de alcance
