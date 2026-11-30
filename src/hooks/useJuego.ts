@@ -3,15 +3,15 @@
 // datos salen de src/datos/; acá solo se orquesta la UI.
 import { useCallback, useEffect, useRef } from 'react'
 import type { Equipo, Id } from '../../shared/tipos'
-import { deshacerUltimoGol, registrarAsistencia, registrarGol } from '../datos/eventos'
-import { useEstadoJuego, useEventos, type JugadorDelPartido } from '../datos/hooks'
+import { deshacerUltimoGolConGoleador, registrarAsistencia, registrarGol } from '../datos/eventos'
+import { useEstadoJuego, type JugadorDelPartido } from '../datos/hooks'
 import {
   DURACION_AVISO_ANULADO_MS,
   DURACION_DESTELLO_MS,
   DURACION_MAS_UNO_MS,
   DURACION_PANEL_ASISTENCIA_MS,
+  DOBLE_TOQUE_MS,
   companerosDe,
-  goleadorAnulado,
   textoGolAnulado,
   vibrar,
 } from '../logica/juego'
@@ -34,7 +34,6 @@ function nombreEn(jugadores: readonly JugadorDelPartido[] | undefined, id: Id | 
  */
 export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido[] | undefined, marca: boolean) {
   const estado = useEstadoJuego(partidoId)
-  const eventos = useEventos(partidoId)
   const { valor: panel, mostrar: abrirPanel, ocultar: cerrarPanel } =
     useTemporal<PanelAsistencia>(DURACION_PANEL_ASISTENCIA_MS)
   const { valor: aviso, mostrar: mostrarAviso } = useTemporal<string>(DURACION_AVISO_ANULADO_MS)
@@ -44,11 +43,9 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
 
   // Refs para que los callbacks async lean lo último sin rearmarse en cada render.
   const jugadoresRef = useRef(jugadores)
-  const eventosRef = useRef(eventos)
   const panelRef = useRef(panel)
   useEffect(() => {
     jugadoresRef.current = jugadores
-    eventosRef.current = eventos
     panelRef.current = panel
   })
 
@@ -61,12 +58,27 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
   }, [])
   /** Sube con cada deshacer: un gol cuyo guardado termina después no abre el panel. */
   const generacion = useRef(0)
-  /** golId → goleador de los goles hechos en esta pantalla (por si la lectura reactiva no llegó). */
-  const golesPropios = useRef(new Map<Id, Id>())
+  /**
+   * Guarda síncrona contra el doble toque: desde que se toca un jugador hasta que se abre (o
+   * no) el panel, los toques de jugador se ignoran. Si no, dos toques rápidos = dos goles.
+   */
+  const golEnVuelo = useRef(false)
+  /** Último toque de jugador: el mismo jugador no puede meter dos goles en DOBLE_TOQUE_MS. */
+  const ultimoToque = useRef<{ id: Id; en: number } | null>(null)
+  // Con el panel ya en pantalla (las columnas no están) se libera la guarda.
+  useEffect(() => {
+    if (panel) golEnVuelo.current = false
+  }, [panel])
 
   const tocarJugador = useCallback(
     (jugador: JugadorDelPartido) => {
-      if (!marca || !partidoId) return
+      if (!marca || !partidoId || golEnVuelo.current) return
+      const ahora = performance.now()
+      const previo = ultimoToque.current
+      if (previo && previo.id === jugador.id && ahora - previo.en < DOBLE_TOQUE_MS) return
+      ultimoToque.current = { id: jugador.id, en: ahora }
+      golEnVuelo.current = true
+      let abrioPanel = false
       // Confirmación inmediata, sin esperar a IndexedDB.
       vibrar()
       mostrarMasUno(jugador.equipo)
@@ -74,15 +86,20 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
       const gen = generacion.current
       void encolar(() => registrarGol(partidoId, jugador.id))
         .then((gol) => {
-          golesPropios.current.set(gol.id, jugador.id)
           if (gen !== generacion.current) return
           const companeros = companerosDe(jugadoresRef.current ?? [], jugador.id)
-          if (companeros.length > 0) abrirPanel({ golId: gol.id, goleador: jugador, companeros })
-          else cerrarPanel()
+          if (companeros.length > 0) {
+            abrioPanel = true
+            abrirPanel({ golId: gol.id, goleador: jugador, companeros })
+          } else cerrarPanel()
         })
         .catch(() => {
           ocultarMasUno()
           mostrarAviso('No se pudo registrar el gol')
+        })
+        .finally(() => {
+          // Si se abrió el panel, la guarda se suelta cuando ya está montado (efecto de arriba).
+          if (!abrioPanel) golEnVuelo.current = false
         })
     },
     [marca, partidoId, encolar, mostrarMasUno, destellar, abrirPanel, cerrarPanel, ocultarMasUno, mostrarAviso],
@@ -105,13 +122,9 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
     generacion.current += 1
     cerrarPanel()
     ocultarMasUno()
-    void encolar(() => deshacerUltimoGol(partidoId))
-      .then((evento) => {
-        if (!evento) return
-        const goleador =
-          goleadorAnulado(eventosRef.current ?? [], evento) ??
-          (evento.eventoRef ? golesPropios.current.get(evento.eventoRef) : null)
-        mostrarAviso(textoGolAnulado(nombreEn(jugadoresRef.current, goleador)))
+    void encolar(() => deshacerUltimoGolConGoleador(partidoId))
+      .then((resultado) => {
+        if (resultado) mostrarAviso(textoGolAnulado(nombreEn(jugadoresRef.current, resultado.goleadorId)))
       })
       .catch(() => undefined)
   }, [marca, partidoId, encolar, cerrarPanel, ocultarMasUno, mostrarAviso])
