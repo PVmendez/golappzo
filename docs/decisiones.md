@@ -26,6 +26,8 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-03] Intervalo de arquero configurable de 1 a 30 min; la duración queda fija en 60 min. Es lo que pidió Pablo y evita una opción más.
 - [US-03] El formato es informativo: no se avisa si la cantidad de presentes no coincide con 10/14, solo si los equipos son desparejos (como dice el Gherkin).
 - [US-02] El invitado nuevo aparece primero en la lista, presente y sin equipo; los invitados de partidos anteriores aparecen al final como "Invitados anteriores".
+- [US-03] El Juego sincroniza cada 10 s (el resto de la app cada 30 s), además de en cada escritura. Si un envío falla con señal débil (el evento `online` no salta), el gol se reintenta antes y los que miran desde otro celular lo ven antes. Se implementa con US-04, cuando el Juego empieza a escribir.
+- [US-03] Entrar directo al Juego al abrir la app (spec 0.5) va con US-06, que tiene ese escenario ("cronómetro tras cerrar la app"). En US-03 se vuelve al partido con "Volver al partido" del hub.
 - [US-04] Equipo A verde y Equipo B ámbar (los colores ya definidos en el tema), botones en orden alfabético con el contador de goles del partido.
 - [US-04] Si un equipo tiene más de 5 jugadores, sus botones se reparten en dos subcolumnas. Así en F7 se respeta el mínimo de 1/7 del alto sin scroll.
 - [US-04] Confirmación de gol: destello del botón, "+1" y vibración de 100 ms; sin sonido. Se ve de lejos y no molesta.

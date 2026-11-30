@@ -48,7 +48,8 @@ Al entrar a cualquier `/g/:grupoId/...`:
 
 - Toda escritura va a IndexedDB + cola `pendientes` y se manda con `POST /sync` al abrir,
   al volver `online`, después de cada escritura si hay señal y cada 10 s en la pantalla de
-  Juego.
+  Juego (en el resto de la app, cada 30 s). El intervalo de 10 s del Juego se implementa con
+  US-04, que es cuando el Juego empieza a escribir goles.
 - Indicador en la barra superior de todas las pantallas (en Juego, chico en una esquina):
   sin señal y con pendientes → "Sin señal · N sin subir"; con señal y pendientes →
   "Subiendo…"; sin pendientes → nada.
@@ -59,6 +60,8 @@ Un partido está **en curso** si `terminadoEn` es nulo. Hay a lo sumo uno por gr
 (US-03 no deja armar otro).
 - Al abrir la app (`/` o `/g/:grupoId`), si hay un partido en curso y este celular tiene
   `golappzo:marcador:<partidoId>`, se va **directo** a `/g/:grupoId/partido/:partidoId`.
+  Se implementa con US-06 (escenario "cronómetro tras cerrar la app"); hasta entonces se
+  vuelve al Juego con "Volver al partido" del hub.
 - La pantalla de Juego se reconstruye entera desde IndexedDB: marcador y contadores desde
   los eventos, cronómetro desde `empezadoEn` (no se pausa nunca), intervalo de arquero desde
   `cambioArqueroMin`. Se vuelve a pedir Wake Lock.
