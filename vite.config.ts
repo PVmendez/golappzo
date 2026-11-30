@@ -12,6 +12,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        // Fuentes y el ícono también van al precache: sin señal la app se ve igual (offline primero).
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
       },
@@ -20,8 +22,8 @@ export default defineConfig({
         short_name: 'GolAPPzo',
         description: 'Marcador de fútbol 5/7: tocá quién hizo el gol.',
         lang: 'es',
-        theme_color: '#0b0f0c',
-        background_color: '#0b0f0c',
+        theme_color: '#05070d',
+        background_color: '#05070d',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

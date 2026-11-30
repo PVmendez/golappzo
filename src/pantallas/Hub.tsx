@@ -5,7 +5,7 @@ import { puntuacionAbierta } from '../../shared/puntuaciones'
 import { useMarcador, useMisGrupos, usePartidoEnCurso, useUltimoPartidoTerminado } from '../datos/hooks'
 import { useEsteCelularMarca } from '../datos/marcador'
 import { BarraSuperior } from '../componentes/BarraSuperior'
-import { botonPrincipal, botonSecundario } from '../componentes/estilos'
+import { botonPrincipal, botonSecundario, tituloPantalla } from '../componentes/estilos'
 import { useAhora } from '../hooks/useAhora'
 import { msRestantes, textoPartidoEnCurso } from '../logica/cronometro'
 import { compartirLink, datosCompartirGrupo, type ResultadoCompartir } from '../logica/compartir'
@@ -45,7 +45,13 @@ export function Hub() {
     <div className="flex min-h-full flex-col">
       <BarraSuperior grupoId={grupo.id} />
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-5 py-6">
-        <h1 className="text-4xl font-black break-words">{grupo.nombre}</h1>
+        <div className="flex flex-col gap-2">
+          <p aria-hidden="true" className="flex items-center gap-2 text-sm font-extrabold tracking-wider text-niebla uppercase">
+            <span className="h-1 w-6 bg-equipo-a" />
+            GolAPPzo
+          </p>
+          <h1 className={tituloPantalla}>{grupo.nombre}</h1>
+        </div>
         {enCurso && <AvisoPartidoEnCurso partido={enCurso} />}
         <AvisoPuntuar grupoId={grupo.id} />
         <nav aria-label="Acciones del grupo" className="flex flex-col gap-4">
@@ -113,7 +119,8 @@ function AvisoPartidoEnCurso({ partido }: { partido: Partido }) {
   const ahora = useAhora(1000)
   const marcador = useMarcador(partido.id) ?? { A: 0, B: 0 }
   return (
-    <p className="rounded-2xl border-2 border-equipo-a bg-equipo-a/10 px-4 py-3 text-center text-xl font-black tabular-nums">
+    <p className="corte flex items-center justify-center gap-2 bg-panel/90 px-5 py-3 text-center text-xl font-black tabular-nums shadow-[inset_0.45rem_0_0_var(--color-equipo-a)] [--corte:0.6rem]">
+      <span aria-hidden="true" className="animar-latido size-2.5 shrink-0 rounded-full bg-vivo" />
       {textoPartidoEnCurso(msRestantes(partido, ahora), marcador.A, marcador.B)}
     </p>
   )
@@ -131,12 +138,12 @@ function AvisoPuntuar({ grupoId }: { grupoId: string }) {
   return (
     <section
       aria-label="Puntuar compañeros"
-      className="flex flex-col gap-3 rounded-2xl border-2 border-equipo-b bg-equipo-b/10 px-4 py-4"
+      className="flex flex-col gap-3 border-l-4 border-equipo-b bg-panel/90 px-4 py-4"
     >
       <p className="text-center text-xl font-bold">{textoAvisoPuntuar(ultimo.empezadoEn)}</p>
       <Link
         to={`puntuar/${ultimo.id}`}
-        className="flex min-h-14 w-full items-center justify-center rounded-2xl bg-equipo-b px-5 text-2xl font-black text-cancha active:brightness-90"
+        className="corte titular flex min-h-14 w-full items-center justify-center bg-equipo-b px-5 text-[1.75rem] text-noche active:brightness-90"
       >
         Puntuar
       </Link>

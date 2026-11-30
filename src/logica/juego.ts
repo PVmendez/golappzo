@@ -8,6 +8,8 @@ export const DURACION_PANEL_ASISTENCIA_MS = 5000
 export const DURACION_AVISO_ANULADO_MS = 2000
 /** El "+1" sobre el marcador. */
 export const DURACION_MAS_UNO_MS = 1500
+/** Cortina "GOL" a pantalla completa (estilo transmisión). */
+export const DURACION_CORTINA_GOL_MS = 1200
 /** Destello blanco del botón tocado. */
 export const DURACION_DESTELLO_MS = 300
 /** Dos toques al mismo jugador en menos de esto son un doble toque (un solo gol). */
@@ -36,12 +38,23 @@ export function etiquetaJugador(nombre: string, goles: number): string {
 }
 
 /**
- * font-size CSS del nombre en un botón con `container-type: inline-size`: entra a lo ancho
- * sin cortar la palabra (≈0,62 em por letra en negrita), entre 1 rem y 3 rem.
+ * font-size del nombre en un botón "tercio inferior" (`container-type: inline-size`): el nombre
+ * usa todo el ancho de contenido del botón (cqw ya descuenta la franja y los márgenes), las
+ * pelotitas van debajo. ≈0,47 em por letra (Barlow Condensed 900 itálica en mayúsculas mide ~0,45, más la
+ * inclinación) contando la palabra más larga (los nombres de dos palabras pueden ir en dos
+ * líneas). El alto pone el tope: 6,5% de la pantalla y nunca más de 4,5 rem.
  */
-export function tamanoNombre(nombre: string): string {
-  const letras = Math.max(4, [...nombre].length)
-  return `clamp(1rem, ${Math.floor(140 / letras)}cqw, 3rem)`
+export function tamanoNombreTercio(nombre: string): string {
+  const palabra = Math.max(3, ...nombre.split(/\s+/).map((p) => [...p].length))
+  const ancho = Math.floor(100 / (0.47 * palabra))
+  return `clamp(1rem, min(${ancho}cqw, 6.5dvh), 4.5rem)`
+}
+
+/** Pelotitas que se dibujan por goles: hasta 3 una por gol; con más, una sola con "×N". */
+export function pelotitas(goles: number): { cantidad: number; multiplicador: number | null } {
+  if (goles <= 0) return { cantidad: 0, multiplicador: null }
+  if (goles <= 3) return { cantidad: goles, multiplicador: null }
+  return { cantidad: 1, multiplicador: goles }
 }
 
 /** "Deshacer gol de Pedro" o "Deshacer" (sin goles vivos o sin nombre). */

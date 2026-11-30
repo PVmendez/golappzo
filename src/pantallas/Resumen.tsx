@@ -16,7 +16,7 @@ import {
 import { useGrupoCargado } from './CargaGrupo'
 
 const colorTexto: Record<Equipo, string> = { A: 'text-equipo-a', B: 'text-equipo-b' }
-const colorBorde: Record<Equipo, string> = { A: 'border-equipo-a', B: 'border-equipo-b' }
+const colorFranja: Record<Equipo, string> = { A: 'franja-a', B: 'franja-b' }
 
 /**
  * Resumen de un partido terminado `/g/:grupoId/partido/:partidoId/resumen` (US-07): fecha,
@@ -60,21 +60,28 @@ export function Resumen() {
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-5 py-6">
         <h1 className="sr-only">Resumen del partido</h1>
         {!listo ? (
-          <p role="status" className="text-xl opacity-70">
+          <p role="status" className="text-xl text-niebla">
             Cargando…
           </p>
         ) : (
           <>
-            <p className="text-center text-xl font-semibold opacity-80">{fechaCorta(partido.empezadoEn)}</p>
-            <section aria-label="Resultado" className="grid grid-cols-[1fr_auto_1fr] items-center rounded-2xl bg-black px-2 py-4 text-center font-black">
-              <p className="col-span-3 grid grid-cols-subgrid items-center text-[clamp(4rem,22vw,9rem)] leading-none tabular-nums">
-                <span className={colorTexto.A}>{estado.marcador.A}</span>
-                <span className="px-3 text-[0.6em] text-tiza"> – </span>
-                <span className={colorTexto.B}>{estado.marcador.B}</span>
+            <p className="text-center text-lg font-semibold text-niebla">{fechaCorta(partido.empezadoEn)}</p>
+            <section
+              aria-label="Resultado"
+              className="grid grid-cols-[1fr_auto_1fr] items-stretch text-center drop-shadow-[0_8px_18px_rgba(0,0,0,0.5)]"
+            >
+              <p className="titular col-span-3 grid grid-cols-subgrid items-stretch text-[clamp(4.5rem,24vw,9rem)] leading-none tabular-nums">
+                <span className="bloque-a relative flex items-center justify-center overflow-hidden py-3 text-noche [clip-path:polygon(0_0,100%_0,100%_100%,6%_100%)]">
+                  {estado.marcador.A}
+                </span>
+                <span className="flex items-center bg-noche px-4 text-[0.5em] text-niebla"> – </span>
+                <span className="bloque-b relative flex items-center justify-center overflow-hidden py-3 text-noche [clip-path:polygon(0_0,100%_0,94%_100%,0_100%)]">
+                  {estado.marcador.B}
+                </span>
               </p>
-              <span className={`${colorTexto.A} pt-2 text-xl`}>Equipo A</span>
+              <span className={`${colorTexto.A} titular pt-2 text-[1.4rem]`}>Equipo A</span>
               <span />
-              <span className={`${colorTexto.B} pt-2 text-xl`}>Equipo B</span>
+              <span className={`${colorTexto.B} titular pt-2 text-[1.4rem]`}>Equipo B</span>
             </section>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -114,15 +121,17 @@ export function Resumen() {
 function ListaEquipo({ equipo, filas }: { equipo: Equipo; filas: FilaResumen[] }) {
   const titulo = `Equipo ${equipo}`
   return (
-    <section className={`rounded-2xl border-2 ${colorBorde[equipo]} p-4`}>
-      <h2 className={`mb-2 text-2xl font-black ${colorTexto[equipo]}`}>{titulo}</h2>
-      <ul aria-label={titulo} className="flex flex-col divide-y divide-tiza/15">
+    <section className="flex flex-col bg-panel/80">
+      <h2 className={`corte titular mb-1 px-4 py-1.5 text-[1.6rem] text-noche [--corte:0.5rem] ${colorFranja[equipo]}`}>
+        {titulo}
+      </h2>
+      <ul aria-label={titulo} className="flex flex-col divide-y divide-tiza/10 px-4 pb-2">
         {filas.map((f) => {
           const goles = textoGoles(f.goles)
           const asist = textoAsistencias(f.asistencias)
           return (
             <li key={f.id} className="flex flex-wrap items-baseline gap-x-3 py-2 text-xl">
-              <span className="font-bold">{f.nombre}</span>
+              <span className="font-titular text-[1.5rem] font-extrabold italic">{f.nombre}</span>
               {goles && <span className="tabular-nums">{goles}</span>}
               {asist && <span className="tabular-nums opacity-80">{asist}</span>}
             </li>

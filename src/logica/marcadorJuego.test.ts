@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { tamanoDigitosMarcador } from './marcadorJuego'
+import { tamanoGolesBloque } from './marcadorJuego'
 
-describe('tamanoDigitosMarcador', () => {
-  it('se achica con dos dígitos', () => {
-    expect(tamanoDigitosMarcador(0, 1)).toBe('min(100cqh, 46cqw)')
-    expect(tamanoDigitosMarcador(10, 9)).toBe('min(100cqh, 35cqw)')
-    expect(tamanoDigitosMarcador(10, 10)).toBe('min(100cqh, 28cqw)')
+describe('tamanoGolesBloque', () => {
+  it('usa el alto del bloque con un dígito y se achica a lo ancho con dos', () => {
+    expect(tamanoGolesBloque(0, 1)).toBe('min(96cqh, 165cqw)')
+    expect(tamanoGolesBloque(10, 3)).toBe('min(96cqh, 82cqw)')
+    expect(tamanoGolesBloque(3, 10)).toBe('min(96cqh, 82cqw)')
   })
 })

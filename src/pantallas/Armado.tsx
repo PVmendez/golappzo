@@ -6,7 +6,7 @@ import { agregarJugador, JugadorRepetidoError } from '../datos/grupos'
 import { useJugadores, usePartidoEnCurso, useUltimoPartido } from '../datos/hooks'
 import { empezarPartido, PartidoEnCursoError } from '../datos/partidos'
 import { BarraSuperior } from '../componentes/BarraSuperior'
-import { botonPrincipal, botonSecundario, campoTexto } from '../componentes/estilos'
+import { botonPrincipal, botonSecundario, campoTexto, tituloPantalla, tituloSeccion } from '../componentes/estilos'
 import {
   CAMBIO_ARQUERO,
   ajustarCambioArquero,
@@ -170,10 +170,11 @@ export function Armado() {
         <BarraSuperior grupoId={grupo.id} nombreGrupo={grupo.nombre} onVolver={volverAPartido} />
         <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-5 pt-6">
           <div className="flex flex-col gap-1">
-            <h1 className="text-4xl font-black">Equipos</h1>
-            <p className="text-xl font-semibold opacity-80">{textoConfiguracion(formato, cambioArqueroMin)}</p>
+            <h1 className={tituloPantalla}>Equipos</h1>
+            <p className="text-lg font-semibold text-niebla">{textoConfiguracion(formato, cambioArqueroMin)}</p>
           </div>
           <Resumen texto={textoResumen(asignacion)} />
+          <Alineaciones jugadores={presentes} asignacion={asignacion} />
           <ul className="flex flex-col gap-2">
             {presentes.map((j) => (
               <FilaEquipo
@@ -221,7 +222,7 @@ export function Armado() {
     <div className="flex min-h-full flex-col">
       <BarraSuperior grupoId={grupo.id} nombreGrupo={grupo.nombre} volver />
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-5 pt-6">
-        <h1 className="text-4xl font-black">Armar partido</h1>
+        <h1 className={tituloPantalla}>Armar partido</h1>
 
         <section aria-label="Formato" className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-3">
@@ -231,19 +232,21 @@ export function Armado() {
                 type="button"
                 aria-pressed={formato === f}
                 onClick={() => setFormato(f)}
-                className={`min-h-14 rounded-2xl border-2 px-3 text-xl font-black ${
-                  formato === f ? 'border-tiza bg-tiza text-cancha' : 'border-tiza/40 text-tiza active:bg-tiza/20'
+                className={`corte titular min-h-14 px-3 text-[1.6rem] ${
+                  formato === f
+                    ? 'boton-tv'
+                    : 'bg-tiza/10 text-tiza shadow-[inset_0_0_0_2px_rgb(255_255_255/0.3)] active:bg-tiza/20'
                 }`}
               >
                 Fútbol {f}
               </button>
             ))}
           </div>
-          <p className="text-center text-lg opacity-70">{textoJugadoresFormato(formato)}</p>
+          <p className="text-center text-lg text-niebla">{textoJugadoresFormato(formato)}</p>
         </section>
 
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xl font-semibold">Cambio de arquero cada</span>
+          <span className="titular text-[1.4rem] leading-tight font-extrabold">Cambio de arquero cada</span>
           <div className="flex items-center gap-2">
             <BotonPaso
               etiqueta="Restar un minuto"
@@ -251,7 +254,7 @@ export function Armado() {
               disabled={cambioArqueroMin <= CAMBIO_ARQUERO.min}
               onClick={() => setCambio(ajustarCambioArquero(cambioArqueroMin, -1))}
             />
-            <span className="min-w-20 text-center text-2xl font-black tabular-nums">{`${cambioArqueroMin} min`}</span>
+            <span className="titular min-w-20 text-center text-[1.9rem] tabular-nums">{`${cambioArqueroMin} min`}</span>
             <BotonPaso
               etiqueta="Sumar un minuto"
               simbolo="+"
@@ -272,7 +275,7 @@ export function Armado() {
 
         {invitados.length > 0 && (
           <section aria-labelledby="titulo-invitados-anteriores" className="flex flex-col gap-2">
-            <h2 id="titulo-invitados-anteriores" className="text-2xl font-black">
+            <h2 id="titulo-invitados-anteriores" className={tituloSeccion}>
               Invitados anteriores
             </h2>
             <ul className="flex flex-col gap-2">{invitados.map(fila)}</ul>
@@ -288,7 +291,10 @@ export function Armado() {
 /** Resumen fijo arriba mientras se scrollea la lista. */
 function Resumen({ texto }: { texto: string }) {
   return (
-    <p aria-live="polite" className="sticky top-0 z-10 -mx-5 bg-cancha px-5 py-3 text-center text-xl font-black">
+    <p
+      aria-live="polite"
+      className="sticky top-0 z-10 -mx-5 border-y border-tiza/10 bg-cancha/95 px-5 py-3 text-center text-lg font-extrabold backdrop-blur-sm"
+    >
       {texto}
     </p>
   )
@@ -309,7 +315,7 @@ function PieAccion({
   error?: string | null
 }) {
   return (
-    <div className="sticky bottom-0 z-10 mt-auto -mx-5 flex flex-col gap-2 bg-cancha px-5 pt-3 pb-4">
+    <div className="sticky bottom-0 z-10 mt-auto -mx-5 flex flex-col gap-2 bg-gradient-to-t from-noche via-noche/95 to-noche/0 px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <button type="button" onClick={onClick} disabled={disabled} className={botonPrincipalGrande}>
         {texto}
       </button>
@@ -324,7 +330,9 @@ function PieAccion({
 }
 
 function CartelInvitado() {
-  return <span className="shrink-0 rounded-full border border-tiza/50 px-2 py-0.5 text-sm font-bold">Invitado</span>
+  return (
+    <span className="corte shrink-0 bg-tiza/15 px-2.5 py-0.5 text-sm font-bold text-tiza [--corte:0.3rem]">Invitado</span>
+  )
 }
 
 function BotonPaso({
@@ -344,7 +352,7 @@ function BotonPaso({
       aria-label={etiqueta}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-14 items-center justify-center rounded-2xl border-2 border-tiza/40 text-3xl font-black active:bg-tiza/20 disabled:opacity-30"
+      className="corte flex size-14 items-center justify-center bg-tiza/10 text-3xl font-black shadow-[inset_0_0_0_2px_rgb(255_255_255/0.3)] [--corte:0.4rem] active:bg-tiza/20 disabled:opacity-30"
     >
       {simbolo}
     </button>
@@ -352,17 +360,20 @@ function BotonPaso({
 }
 
 const colorEquipo: Record<Equipo, { activo: string; inactivo: string }> = {
-  A: { activo: 'bg-equipo-a text-cancha border-equipo-a', inactivo: 'border-equipo-a text-equipo-a' },
-  B: { activo: 'bg-equipo-b text-cancha border-equipo-b', inactivo: 'border-equipo-b text-equipo-b' },
+  A: { activo: 'bg-equipo-a text-noche', inactivo: 'bg-noche/60 text-equipo-a shadow-[inset_0_0_0_2px_var(--color-equipo-a)]' },
+  B: { activo: 'bg-equipo-b text-noche', inactivo: 'bg-noche/60 text-equipo-b shadow-[inset_0_0_0_2px_var(--color-equipo-b)]' },
 }
 
 /** Paso 1: casilla de presente (toda la fila es tocable). */
 function FilaPresente({ jugador, presente, onPresente }: { jugador: Jugador; presente: boolean; onPresente: () => void }) {
   return (
-    <li className={`flex min-h-16 items-center rounded-2xl ${presente ? 'bg-tiza/15' : 'bg-tiza/5'}`}>
-      <label className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 px-4">
+    <li
+      data-equipo={presente ? 'A' : 'ninguno'}
+      className={`tercio corte flex min-h-16 items-center [--corte:0.6rem] ${presente ? '' : 'opacity-80'}`}
+    >
+      <label className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 pr-4 pl-5">
         <input type="checkbox" checked={presente} onChange={onPresente} className="size-7 shrink-0 accent-equipo-a" />
-        <span className="min-w-0 truncate text-xl font-semibold">{jugador.nombre}</span>{' '}
+        <span className="titular min-w-0 truncate text-[1.6rem] font-extrabold normal-case">{jugador.nombre}</span>{' '}
         {jugador.invitado && <CartelInvitado />}
       </label>
     </li>
@@ -380,8 +391,11 @@ function FilaEquipo({
   onEquipo: (equipo: Equipo) => void
 }) {
   return (
-    <li className="flex min-h-16 items-center gap-2 rounded-2xl bg-tiza/10 py-1 pr-2 pl-4">
-      <span className="min-w-0 truncate text-xl font-semibold">{jugador.nombre}</span>
+    <li
+      data-equipo={equipo ?? 'ninguno'}
+      className="tercio corte flex min-h-16 items-center gap-2 py-1 pr-3 pl-5 [--corte:0.6rem]"
+    >
+      <span className="titular min-w-0 truncate text-[1.6rem] font-extrabold normal-case">{jugador.nombre}</span>
       {jugador.invitado && <CartelInvitado />}
       <div className="ml-auto flex shrink-0 gap-2">
         {(['A', 'B'] as const).map((eq) => (
@@ -390,7 +404,7 @@ function FilaEquipo({
             type="button"
             aria-pressed={equipo === eq}
             onClick={() => onEquipo(eq)}
-            className={`h-14 w-16 rounded-xl border-2 text-2xl font-black sm:w-20 ${
+            className={`corte titular h-14 w-16 text-[1.75rem] [--corte:0.45rem] sm:w-20 ${
               equipo === eq ? colorEquipo[eq].activo : colorEquipo[eq].inactivo
             }`}
           >
@@ -444,7 +458,7 @@ function FilaInvitado({ grupoId, onAgregado }: { grupoId: string; onAgregado: (j
     )
 
   return (
-    <form onSubmit={enviar} className="flex flex-col gap-2 rounded-2xl bg-tiza/10 p-3">
+    <form onSubmit={enviar} className="flex flex-col gap-2 border-l-4 border-equipo-a bg-panel/80 p-3">
       <label htmlFor={idCampo} className="text-lg font-semibold">
         Nombre del invitado
       </label>
@@ -465,14 +479,14 @@ function FilaInvitado({ grupoId, onAgregado }: { grupoId: string; onAgregado: (j
         <button
           type="submit"
           disabled={guardando}
-          className="min-h-14 rounded-2xl bg-equipo-a px-4 text-xl font-black text-cancha active:brightness-90"
+          className="corte titular min-h-14 bg-equipo-a px-4 text-[1.6rem] text-noche active:brightness-90"
         >
           Agregar
         </button>
         <button
           type="button"
           onClick={cerrar}
-          className="min-h-14 rounded-2xl border-2 border-tiza/40 px-4 text-xl font-bold active:bg-tiza/20"
+          className="corte titular min-h-14 bg-tiza/10 px-4 text-[1.6rem] shadow-[inset_0_0_0_2px_rgb(255_255_255/0.3)] active:bg-tiza/20"
         >
           Cancelar
         </button>
@@ -494,7 +508,7 @@ function DialogoDesparejos({ texto, onEmpezar, onVolver }: { texto: string; onEm
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={idTexto}
-        className="flex w-full max-w-md flex-col gap-5 rounded-3xl border-2 border-tiza/30 bg-cancha p-6"
+        className="flex w-full max-w-md flex-col gap-5 border-t-4 border-equipo-b bg-cancha p-6 shadow-2xl"
       >
         <p id={idTexto} className="text-2xl font-bold">
           {texto}
@@ -506,6 +520,42 @@ function DialogoDesparejos({ texto, onEmpezar, onVolver }: { texto: string; onEm
           Volver
         </button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Alineaciones (estilo transmisión): dos columnas con la cabecera en franja del color del equipo
+ * y los nombres asignados como "tercio inferior". Es solo una vista: los equipos se eligen con
+ * los botones A/B de cada fila de abajo.
+ */
+function Alineaciones({ jugadores, asignacion }: { jugadores: Jugador[]; asignacion: Asignacion }) {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-2 gap-2">
+      {(['A', 'B'] as const).map((eq) => {
+        const del = jugadores.filter((j) => asignacion[j.id] === eq)
+        return (
+          <div key={eq} className="flex min-w-0 flex-col gap-1.5">
+            <p
+              className={`corte titular flex items-baseline justify-between px-3 py-1 text-[1.35rem] [--corte:0.5rem] ${
+                eq === 'A' ? 'franja-a' : 'franja-b'
+              }`}
+            >
+              <span>Equipo {eq}</span>
+              <span className="tabular-nums">{del.length}</span>
+            </p>
+            {del.map((j) => (
+              <p
+                key={j.id}
+                data-equipo={eq}
+                className="tercio corte titular truncate py-2 pr-3 pl-4 text-[1.3rem] font-extrabold [--corte:0.45rem]"
+              >
+                {j.nombre}
+              </p>
+            ))}
+          </div>
+        )
+      })}
     </div>
   )
 }

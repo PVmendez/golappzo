@@ -7,6 +7,7 @@ import { deshacerUltimoGolConGoleador, registrarAsistencia, registrarGol } from 
 import { useEstadoJuego, type JugadorDelPartido } from '../datos/hooks'
 import {
   DURACION_AVISO_ANULADO_MS,
+  DURACION_CORTINA_GOL_MS,
   DURACION_DESTELLO_MS,
   DURACION_MAS_UNO_MS,
   DURACION_PANEL_ASISTENCIA_MS,
@@ -40,6 +41,9 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
   const { valor: equipoMasUno, vez: vezMasUno, mostrar: mostrarMasUno, ocultar: ocultarMasUno } =
     useTemporal<Equipo>(DURACION_MAS_UNO_MS)
   const { valor: destelloId, mostrar: destellar } = useTemporal<Id>(DURACION_DESTELLO_MS)
+  /** Cortina "GOL" (decorativa, no bloquea toques): quién hizo el gol. */
+  const { valor: golCortina, vez: vezCortina, mostrar: mostrarCortina, ocultar: ocultarCortina } =
+    useTemporal<{ equipo: Equipo; nombre: string }>(DURACION_CORTINA_GOL_MS)
 
   // Refs para que los callbacks async lean lo último sin rearmarse en cada render.
   const jugadoresRef = useRef(jugadores)
@@ -82,6 +86,7 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
       // Confirmación inmediata, sin esperar a IndexedDB.
       vibrar()
       mostrarMasUno(jugador.equipo)
+      mostrarCortina({ equipo: jugador.equipo, nombre: jugador.nombre })
       destellar(jugador.id)
       const gen = generacion.current
       void encolar(() => registrarGol(partidoId, jugador.id))
@@ -95,6 +100,7 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
         })
         .catch(() => {
           ocultarMasUno()
+          ocultarCortina()
           mostrarAviso('No se pudo registrar el gol')
         })
         .finally(() => {
@@ -102,7 +108,19 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
           if (!abrioPanel) golEnVuelo.current = false
         })
     },
-    [marca, partidoId, encolar, mostrarMasUno, destellar, abrirPanel, cerrarPanel, ocultarMasUno, mostrarAviso],
+    [
+      marca,
+      partidoId,
+      encolar,
+      mostrarMasUno,
+      mostrarCortina,
+      destellar,
+      abrirPanel,
+      cerrarPanel,
+      ocultarMasUno,
+      ocultarCortina,
+      mostrarAviso,
+    ],
   )
 
   /** Toque en el panel: un compañero registra la asistencia; null = "Sin asistencia". */
@@ -122,18 +140,20 @@ export function useJuego(partidoId: Id | undefined, jugadores: JugadorDelPartido
     generacion.current += 1
     cerrarPanel()
     ocultarMasUno()
+    ocultarCortina()
     void encolar(() => deshacerUltimoGolConGoleador(partidoId))
       .then((resultado) => {
         if (resultado) mostrarAviso(textoGolAnulado(nombreEn(jugadoresRef.current, resultado.goleadorId)))
       })
       .catch(() => undefined)
-  }, [marca, partidoId, encolar, cerrarPanel, ocultarMasUno, mostrarAviso])
+  }, [marca, partidoId, encolar, cerrarPanel, ocultarMasUno, ocultarCortina, mostrarAviso])
 
   return {
     estado,
     panel,
     aviso,
     masUno: equipoMasUno ? { equipo: equipoMasUno, vez: vezMasUno } : null,
+    cortina: golCortina ? { ...golCortina, vez: vezCortina } : null,
     destelloId,
     nombreUltimoGoleador: nombreEn(jugadores, estado?.ultimoGol?.jugadorId),
     tocarJugador,
