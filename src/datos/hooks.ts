@@ -9,7 +9,8 @@ import {
   ultimoGolVigente,
   type Marcador,
 } from '../../shared/marcador'
-import type { Equipo, Evento, Grupo, Id, Jugador, Partido } from '../../shared/tipos'
+import { calcularEstadisticas, type FilaEstadisticas } from '../../shared/estadisticas'
+import type { Equipo, Evento, Grupo, Id, Jugador, Partido, PartidoJugador } from '../../shared/tipos'
 import {
   iniciarSincronizacion,
   iniciarSincronizacionGlobal,
@@ -22,6 +23,7 @@ import { partidoEnCurso, partidosTerminados, ultimoPartido, ultimoPartidoTermina
 import { listarMisGrupos, registrarGrupo, suscribirMisGrupos, type MiGrupo } from './misGrupos'
 import { hayRed, suscribirRed } from './red'
 import { useEsteCelularMarca } from './marcador'
+import { estrellasDelGrupo } from './puntuaciones'
 import { descargarGrupo, type OpcionesRed } from './sync'
 
 /** undefined mientras lee IndexedDB; null si el grupo no está en este celular. */
@@ -359,4 +361,84 @@ export function useRefrescoGrupo(grupoId: Id | undefined, opciones: OpcionesRefr
   }, [encendido, grupoId, intervaloMs, fetch])
 
   return { actualizadoEn: actualizado.grupoId === grupoId ? actualizado.en : null }
+}
+
+interface DatosEstadisticas {
+  partidos: Partido[]
+  partidoJugadores: PartidoJugador[]
+  eventos: Evento[]
+  jugadores: Jugador[]
+}
+
+/** Partidos, armados, eventos y jugadores del grupo (todo, incluidos partidos en curso). */
+async function leerDatosDelGrupo(grupoId: Id): Promise<DatosEstadisticas> {
+  const [partidos, jugadores] = await Promise.all([
+    db.partidos.where('grupoId').equals(grupoId).toArray(),
+    db.jugadores.where('grupoId').equals(grupoId).toArray(),
+  ])
+  const ids = partidos.map((p) => p.id)
+  const [partidoJugadores, eventos] =
+    ids.length > 0
+      ? await Promise.all([
+          db.partidoJugadores.where('partidoId').anyOf(ids).toArray(),
+          db.eventos.where('partidoId').anyOf(ids).toArray(),
+        ])
+      : [[], []]
+  return { partidos, partidoJugadores, eventos, jugadores }
+}
+
+/**
+ * Tabla de estadísticas del grupo (US-08), ya ordenada: goles → asistencias → promedio →
+ * nombre. Solo partidos terminados; ★ = estrellasDelGrupo (lo mismo que
+ * usePuntuacionesPromedio, leído en la misma consulta). Reactivo; undefined mientras carga,
+ * [] sin grupo o sin partidos terminados.
+ */
+export function useEstadisticas(grupoId: Id | undefined): FilaEstadisticas[] | undefined {
+  return useLiveQuery(async () => {
+    if (!grupoId) return []
+    const [d, estrellas] = await Promise.all([leerDatosDelGrupo(grupoId), estrellasDelGrupo(grupoId)])
+    return calcularEstadisticas(d.partidos, d.partidoJugadores, d.eventos, d.jugadores, estrellas)
+  }, [grupoId])
+}
+
+export interface GolesDeJugador {
+  jugadorId: Id
+  nombre: string
+  invitado: boolean
+  equipo: Equipo | null
+  goles: number
+}
+
+export interface ResumenPartidoTerminado {
+  partido: Partido
+  marcador: Marcador
+  /** Goleadores del partido (goles > 0), de más a menos goles y después por nombre. */
+  goles: GolesDeJugador[]
+}
+
+/**
+ * Historial del grupo (US-08): partidos terminados del más reciente (terminadoEn) al más
+ * viejo, cada uno con marcador y goleadores. El primero es la tarjeta "Último partido".
+ * Reactivo; undefined mientras carga, [] sin grupo o sin partidos terminados. Un goleador que
+ * todavía no llegó a este celular se omite de `goles` (el marcador sí lo cuenta si su
+ * PartidoJugador está).
+ */
+export function useHistorialPartidos(grupoId: Id | undefined): ResumenPartidoTerminado[] | undefined {
+  return useLiveQuery(async () => {
+    if (!grupoId) return []
+    const [terminados, d] = await Promise.all([partidosTerminados(grupoId), leerDatosDelGrupo(grupoId)])
+    const jugadores = new Map(d.jugadores.map((j) => [j.id, j]))
+    return terminados.map((partido) => {
+      const eventos = d.eventos.filter((e) => e.partidoId === partido.id)
+      const pjs = d.partidoJugadores.filter((pj) => pj.partidoId === partido.id)
+      const equipoDe = new Map(pjs.map((pj) => [pj.jugadorId, pj.equipo]))
+      const goles: GolesDeJugador[] = []
+      for (const [jugadorId, n] of Object.entries(golesPorJugador(eventos))) {
+        const j = jugadores.get(jugadorId)
+        if (j) goles.push({ jugadorId, nombre: j.nombre, invitado: j.invitado, equipo: equipoDe.get(jugadorId) ?? null, goles: n })
+      }
+      goles.sort((a, b) => b.goles - a.goles || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }) || (a.jugadorId < b.jugadorId ? -1 : 1))
+      return { partido, marcador: calcularMarcador(eventos, pjs), goles }
+    })
+  }, [grupoId])
 }

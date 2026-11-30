@@ -2,6 +2,7 @@
 // El celular solo guarda las puntuaciones que dio él; de los demás conoce los agregados
 // anónimos (cantidad y suma por jugador) que baja GET /api/grupos/:id (tabla `estrellas`).
 import { useLiveQuery } from 'dexie-react-hooks'
+import type { EstrellasRecibidas } from '../../shared/estadisticas'
 import { estrellasValidas, puntuacionAbierta } from '../../shared/puntuaciones'
 import type { Id, Puntuacion } from '../../shared/tipos'
 import { claveCompuesta, db, encolar, type PuntuacionSubida } from './db'
@@ -13,10 +14,7 @@ export class PuntuacionInvalidaError extends Error {
   }
 }
 
-export interface EstrellasRecibidas {
-  cantidad: number
-  suma: number
-}
+export type { EstrellasRecibidas }
 
 /**
  * Guarda (o cambia) la puntuación de `deJugadorId` a `aJugadorId` en el partido: upsert en

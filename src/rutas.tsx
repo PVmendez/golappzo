@@ -1,11 +1,11 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { Armado } from './pantallas/Armado'
 import { CargaGrupo } from './pantallas/CargaGrupo'
+import { Estadisticas } from './pantallas/Estadisticas'
 import { Hub } from './pantallas/Hub'
 import { Inicio } from './pantallas/Inicio'
 import { Juego } from './pantallas/Juego'
 import { Jugadores } from './pantallas/Jugadores'
-import { Proximamente } from './pantallas/Proximamente'
 import { Puntuar } from './pantallas/Puntuar'
 import { Resumen } from './pantallas/Resumen'
 import { Raiz } from './pantallas/Raiz'
@@ -26,7 +26,7 @@ export const rutas: RouteObject[] = [
           { path: 'partido/:partidoId', element: <Juego /> },
           { path: 'partido/:partidoId/resumen', element: <Resumen /> },
           { path: 'puntuar/:partidoId', element: <Puntuar /> },
-          { path: 'estadisticas', element: <Proximamente titulo="Estadísticas" /> },
+          { path: 'estadisticas', element: <Estadisticas /> },
         ],
       },
       { path: '*', element: <Navigate to="/" replace /> },

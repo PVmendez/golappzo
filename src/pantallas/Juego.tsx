@@ -89,13 +89,16 @@ export function Juego() {
       )}
       {/* Área del marcador: el cartel de arquero y el aviso de Wake Lock van acá, nunca sobre los botones. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {marca && partidoId && (
-          <div className="absolute top-1 left-1 z-10">
-            <TerminarPartido grupoId={grupo.id} partidoId={partidoId} golesA={marcador.A} golesB={marcador.B} />
+        {/* "Terminar partido" e indicador de conexión comparten fila: nunca se pisan aunque diga "Sin señal · 100 sin subir". */}
+        <div className="pointer-events-none absolute inset-x-1 top-1 z-10 flex items-start justify-between gap-2">
+          {marca && partidoId && (
+            <div className="pointer-events-auto shrink-0">
+              <TerminarPartido grupoId={grupo.id} partidoId={partidoId} golesA={marcador.A} golesB={marcador.B} />
+            </div>
+          )}
+          <div className="pointer-events-auto ml-auto flex min-w-0 justify-end">
+            <IndicadorConexion grupoId={grupo.id} compacto />
           </div>
-        )}
-        <div className="absolute top-1 right-1 z-10">
-          <IndicadorConexion grupoId={grupo.id} />
         </div>
         <MarcadorJuego marcador={marcador} masUno={juego.masUno} />
         {cartelArquero && (

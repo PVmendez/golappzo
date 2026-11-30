@@ -82,7 +82,10 @@ armado, eventos y puntuaciones: 0 → "Guardado en la nube").
 - El celular solo guarda las puntuaciones que dio él. Cuando un POST con puntuaciones responde
   OK, sus valores pasan a `puntuacionesSubidas`. `descargarGrupo` guarda en `estrellas` (una
   fila por grupo) los agregados del GET y una copia de las `puntuacionesSubidas` del grupo
-  tomada **antes** del GET (las que la nube ya cuenta en esos agregados).
+  tomada **antes** del GET (las que la nube ya cuenta en esos agregados). Para que esa copia
+  sea fiel, primero espera el `sincronizar` en curso del grupo; y si durante el GET se
+  confirmó otra puntuación propia (o sigue una subida en curso con puntuaciones en la cola),
+  mezcla todo lo demás pero conserva los agregados anteriores hasta el próximo GET.
 - `usePuntuacionesPromedio(grupoId)` → `jugadorId → { cantidad, suma }` = agregados del GET; por
   cada puntuación propia, si estaba incluida se reemplaza su valor viejo por el actual, y si no
   se suma. Así la propia no cuenta doble ni antes ni después de subirla.
@@ -126,6 +129,15 @@ transacción Dexie; si tira `EventoInvalidoError` no escribe nada:
 Hooks (`src/datos/hooks.ts`): `useEventos(partidoId)` (todos, por creadoEn),
 `useMarcador(partidoId)` y `useEstadoJuego(partidoId)` → `{ marcador, goles, asistencias,
 ultimoGol }` (lo que necesita la pantalla de Juego en una sola consulta reactiva).
+
+Estadísticas del grupo (US-08, `shared/estadisticas.ts`): `calcularEstadisticas(partidos,
+partidoJugadores, eventos, jugadores, estrellas?) → FilaEstadisticas[]` (`jugadorId, nombre,
+invitado, pj, goles, asistencias, promedio, estrellas | null`). Solo partidos con
+`terminadoEn`; una fila por jugador con al menos un partido terminado; G/A con
+`eventosVigentes`; orden goles → asistencias → promedio → nombre (es, sin mayúsculas ni
+acentos) → id. Hooks: `useEstadisticas(grupoId)` (con las ★ de `estrellasDelGrupo`) y
+`useHistorialPartidos(grupoId)` → `{ partido, marcador, goles: GolesDeJugador[] }[]`, del
+terminado más reciente al más viejo (el primero es "Último partido").
 
 ### Celular que marca, "Solo mirar" y "Tomar el marcador" (spec 0.6)
 

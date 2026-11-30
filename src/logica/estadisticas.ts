@@ -1,0 +1,39 @@
+// US-08 (#8): textos puros de la pantalla Estadísticas (tabla, último partido e historial).
+// Los números salen de calcularEstadisticas (shared/estadisticas.ts); acá solo se formatean.
+import { diaCorto, textoResultado } from './resumen'
+
+export const LEYENDA_TABLA =
+  'PJ: partidos jugados · G: goles · A: asistencias · Prom.: goles por partido · ★: promedio de estrellas'
+
+export const TEXTO_SIN_PARTIDOS = 'Todavía no hay partidos terminados.'
+
+/** Un decimal con coma: 0.75 → "0,8", 1 → "1,0". */
+export function unDecimal(n: number): string {
+  const redondeado = Math.round(n * 10) / 10
+  return redondeado.toFixed(1).replace('.', ',')
+}
+
+/** Columna ★: promedio con un decimal o "—" si nadie lo puntuó. */
+export function textoEstrellas(promedio: number | null): string {
+  return promedio === null ? '—' : unDecimal(promedio)
+}
+
+/** Línea del historial: "mar 1/12 · 7 – 5". */
+export function textoHistorial(empezadoEn: number, a: number, b: number): string {
+  return `${diaCorto(empezadoEn)} · ${textoResultado(a, b)}`
+}
+
+interface Goleador {
+  nombre: string
+  goles: number
+}
+
+/**
+ * "Goles: Juan 3, Pedro 2" para la tarjeta "Último partido", en el orden recibido (la capa de
+ * datos ya los da de más a menos goles). Ignora los que no hicieron; null si nadie hizo goles.
+ */
+export function textoGoleadores(goleadores: readonly Goleador[]): string | null {
+  const lista = goleadores.filter((g) => g.goles > 0)
+  if (lista.length === 0) return null
+  return `Goles: ${lista.map((g) => `${g.nombre} ${g.goles}`).join(', ')}`
+}
