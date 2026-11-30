@@ -7,10 +7,11 @@ import type {
   LoteSync,
   Partido,
   PartidoJugador,
+  Puntuacion,
   RespuestaGrupo,
 } from '../../shared/tipos'
 import { parsearRespuestaGrupo } from '../../shared/validacion'
-import { db, SEPARADOR_CLAVE, type EntidadPendiente, type Pendiente } from './db'
+import { db, SEPARADOR_CLAVE, type ClavePuntuacion, type EntidadPendiente, type Pendiente, type PuntuacionSubida } from './db'
 import { marcarRed } from './red'
 
 export interface OpcionesRed {
@@ -66,6 +67,14 @@ const soloEvento = (e: Evento): Evento => ({
   creadoEn: e.creadoEn,
 })
 
+const soloPuntuacion = (p: Puntuacion): Puntuacion => ({
+  partidoId: p.partidoId,
+  deJugadorId: p.deJugadorId,
+  aJugadorId: p.aJugadorId,
+  estrellas: p.estrellas,
+  actualizadoEn: p.actualizadoEn,
+})
+
 const definida = <T>(x: T | undefined): x is T => x !== undefined
 
 /** Arma el LoteSync con el estado actual de cada entidad pendiente. */
@@ -73,15 +82,20 @@ async function armarLote(grupoId: Id, pendientes: Pendiente[]): Promise<LoteSync
   const claves = (entidad: EntidadPendiente) => [
     ...new Set(pendientes.filter((p) => p.entidad === entidad).map((p) => p.clave)),
   ]
-  return db.transaction('r', [db.grupos, db.jugadores, db.partidos, db.partidoJugadores, db.eventos], async () => {
+  const tablas = [db.grupos, db.jugadores, db.partidos, db.partidoJugadores, db.eventos, db.puntuaciones]
+  return db.transaction('r', tablas, async () => {
     const grupo = await db.grupos.get(grupoId)
     const pjClaves = claves('partidoJugador').map((c) => c.split(SEPARADOR_CLAVE) as [Id, Id])
+    const puClaves = claves('puntuacion').map((c) => c.split(SEPARADOR_CLAVE) as ClavePuntuacion)
     const lote: LoteSync = {
       jugadores: (await db.jugadores.bulkGet(claves('jugador'))).filter(definida).map(soloJugador),
       partidos: (await db.partidos.bulkGet(claves('partido'))).filter(definida).map(soloPartido),
       partidoJugadores: (await db.partidoJugadores.bulkGet(pjClaves)).filter(definida).map(soloPartidoJugador),
       eventos: (await db.eventos.bulkGet(claves('evento'))).filter(definida).map(soloEvento),
     }
+    // La clave va solo si hay puntuaciones (los lotes sin ella siguen siendo los de antes).
+    const puntuaciones = (await db.puntuaciones.bulkGet(puClaves)).filter(definida).map(soloPuntuacion)
+    if (puntuaciones.length > 0) lote.puntuaciones = puntuaciones
     // El grupo va siempre: es idempotente y garantiza que exista en la nube antes que sus hijos.
     if (grupo) lote.grupo = soloGrupo(grupo)
     return lote
@@ -89,7 +103,7 @@ async function armarLote(grupoId: Id, pendientes: Pendiente[]): Promise<LoteSync
 }
 
 type ResultadoEnvio =
-  | { tipo: 'ok' }
+  | { tipo: 'ok'; lote: LoteSync }
   | { tipo: 'rechazado'; status: number; motivo: string }
   | { tipo: 'sin-red' }
   | { tipo: 'error'; status?: number }
@@ -108,7 +122,7 @@ async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof f
     return { tipo: 'sin-red' }
   }
   marcarRed(true)
-  if (respuesta.ok) return { tipo: 'ok' }
+  if (respuesta.ok) return { tipo: 'ok', lote }
   if (respuesta.status >= 400 && respuesta.status < 500) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { error?: unknown } | null
     const motivo = typeof cuerpo?.error === 'string' ? cuerpo.error : `HTTP ${respuesta.status}`
@@ -135,8 +149,18 @@ async function enviarAislando(
 ): Promise<ResultadoSync | null> {
   const r = await enviar(grupoId, pendientes, hacerFetch)
   if (r.tipo === 'ok') {
-    // Solo se borra lo que viajó: lo escrito mientras tanto queda para la próxima.
-    await db.pendientes.bulkDelete(pendientes.map((p) => p.seq!))
+    // Solo se borra lo que viajó: lo escrito mientras tanto queda para la próxima. Las
+    // puntuaciones que viajaron quedan como "subidas" (ver usePuntuacionesPromedio).
+    const subidas: PuntuacionSubida[] = (r.lote.puntuaciones ?? []).map((p) => ({
+      partidoId: p.partidoId,
+      deJugadorId: p.deJugadorId,
+      aJugadorId: p.aJugadorId,
+      estrellas: p.estrellas,
+    }))
+    await db.transaction('rw', db.pendientes, db.puntuacionesSubidas, async () => {
+      await db.pendientes.bulkDelete(pendientes.map((p) => p.seq!))
+      if (subidas.length > 0) await db.puntuacionesSubidas.bulkPut(subidas)
+    })
     avance.enviados += pendientes.length
     return null
   }
@@ -194,13 +218,22 @@ export function sincronizar(grupoId: Id, opciones: OpcionesRed = {}): Promise<Re
   return esta
 }
 
+/** Puntuaciones propias del grupo que la nube ya confirmó (antes de pedir el GET). */
+async function subidasDelGrupo(grupoId: Id): Promise<PuntuacionSubida[]> {
+  const partidos = await db.partidos.where('grupoId').equals(grupoId).primaryKeys()
+  return partidos.length > 0 ? db.puntuacionesSubidas.where('partidoId').anyOf(partidos).toArray() : []
+}
+
 /**
  * Baja GET /api/grupos/:grupoId y lo mezcla en IndexedDB sin tocar la cola de subida.
  * Idempotente por id; no borra lo local que todavía no se subió; un `terminadoEn` no nulo
- * gana sobre uno nulo. Nunca tira.
+ * gana sobre uno nulo. Los agregados de estrellas reemplazan a los anteriores del grupo en la
+ * tabla `estrellas`, junto con las puntuaciones propias ya subidas antes del GET (que la nube
+ * cuenta en esos agregados); las puntuaciones propias no se tocan. Nunca tira.
  */
 export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): Promise<ResultadoDescarga> {
   const hacerFetch = opciones.fetch ?? globalThis.fetch
+  const propiasIncluidas = await subidasDelGrupo(grupoId)
   let respuesta: Response
   try {
     respuesta = await hacerFetch(urlGrupo(grupoId), { headers: { accept: 'application/json' } })
@@ -219,7 +252,8 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     return 'error'
   }
 
-  await db.transaction('rw', [db.grupos, db.jugadores, db.partidos, db.partidoJugadores, db.eventos], async () => {
+  const tablas = [db.grupos, db.jugadores, db.partidos, db.partidoJugadores, db.eventos, db.estrellas]
+  await db.transaction('rw', tablas, async () => {
     await db.grupos.put(datos.grupo)
     await db.jugadores.bulkPut(datos.jugadores)
     const locales = await db.partidos.bulkGet(datos.partidos.map((p) => p.id))
@@ -231,6 +265,7 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     )
     await db.partidoJugadores.bulkPut(datos.partidoJugadores)
     await db.eventos.bulkPut(datos.eventos)
+    await db.estrellas.put({ grupoId, jugadores: datos.estrellas, propiasIncluidas, bajadoEn: Date.now() })
   })
   return 'ok'
 }

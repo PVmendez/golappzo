@@ -1,10 +1,10 @@
 // Base local (IndexedDB vía Dexie). La UI lee y escribe solo acá; la nube se alimenta
 // desde la cola `pendientes` (ver sync.ts).
 import Dexie, { type EntityTable, type Table } from 'dexie'
-import type { Evento, Grupo, Id, Jugador, Partido, PartidoJugador } from '../../shared/tipos'
+import type { EstrellasJugador, Evento, Grupo, Id, Jugador, Partido, PartidoJugador, Puntuacion } from '../../shared/tipos'
 
-/** Tipo de entidad que puede quedar pendiente de subir. Sumar acá las nuevas (p. ej. 'puntuacion'). */
-export type EntidadPendiente = 'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento'
+/** Tipo de entidad que puede quedar pendiente de subir. Sumar acá las nuevas. */
+export type EntidadPendiente = 'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento' | 'puntuacion'
 
 /**
  * Una entrada de la cola de subida: "la entidad X con clave Y del grupo Z cambió".
@@ -30,6 +30,31 @@ export interface Rechazado extends Pendiente {
   rechazadoEn: number
 }
 
+/** Clave Dexie de una puntuación: [partidoId, deJugadorId, aJugadorId]. */
+export type ClavePuntuacion = [Id, Id, Id]
+
+/**
+ * Última versión de una puntuación propia que la nube confirmó (POST /sync con 200). Sirve
+ * para no contar dos veces la propia al sumarla a los agregados que baja el GET.
+ */
+export interface PuntuacionSubida {
+  partidoId: Id
+  deJugadorId: Id
+  aJugadorId: Id
+  estrellas: number
+}
+
+/**
+ * Agregados anónimos de estrellas de un grupo, tal como los bajó el último GET, junto con las
+ * puntuaciones propias que la nube ya tenía en ese momento (incluidas en esos agregados).
+ */
+export interface EstrellasGrupo {
+  grupoId: Id
+  jugadores: EstrellasJugador[]
+  propiasIncluidas: PuntuacionSubida[]
+  bajadoEn: number
+}
+
 export const SEPARADOR_CLAVE = '|'
 
 export function claveCompuesta(...partes: string[]): string {
@@ -44,6 +69,10 @@ export class BaseGolappzo extends Dexie {
   eventos!: EntityTable<Evento, 'id'>
   pendientes!: EntityTable<Pendiente, 'seq'>
   rechazados!: EntityTable<Rechazado, 'seq'>
+  /** Solo las puntuaciones que dio este celular (la nube nunca devuelve las de otros). */
+  puntuaciones!: Table<Puntuacion, ClavePuntuacion>
+  puntuacionesSubidas!: Table<PuntuacionSubida, ClavePuntuacion>
+  estrellas!: EntityTable<EstrellasGrupo, 'grupoId'>
 
   constructor() {
     super('golappzo')
@@ -57,6 +86,12 @@ export class BaseGolappzo extends Dexie {
       pendientes: '++seq, grupoId',
     })
     this.version(2).stores({ rechazados: 'seq, grupoId' })
+    // US-11: puntuaciones propias, las ya confirmadas por la nube y los agregados por grupo.
+    this.version(3).stores({
+      puntuaciones: '[partidoId+deJugadorId+aJugadorId], partidoId, [partidoId+deJugadorId]',
+      puntuacionesSubidas: '[partidoId+deJugadorId+aJugadorId], partidoId',
+      estrellas: 'grupoId',
+    })
   }
 }
 

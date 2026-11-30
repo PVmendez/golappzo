@@ -201,7 +201,7 @@ test('modo solo mirar', async ({ page, browser }) => {
 })
 
 async function abrirOtroCelular(browser: Browser, ruta: string): Promise<Page> {
-  const contexto = await browser.newContext({ baseURL: 'http://localhost:5173', viewport: { width: 412, height: 915 } })
+  const contexto = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 412, height: 915 } })
   const pagina = await contexto.newPage()
   await pagina.goto(ruta)
   return pagina

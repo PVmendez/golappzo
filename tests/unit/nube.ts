@@ -86,3 +86,29 @@ export function eventosEnLaNube(
     .all(partidoId)
     .map((f) => ({ ...(f as ReturnType<typeof eventosEnLaNube>[number]) }))
 }
+
+/**
+ * Puntuaciones de un partido guardadas en la nube, leídas directo de D1 (US-11). Ordenadas
+ * por quién puntúa y a quién. Solo para tests: la API nunca devuelve esto.
+ */
+export function puntuacionesEnLaNube(
+  nube: Nube,
+  partidoId: string,
+): { de_jugador_id: string; a_jugador_id: string; estrellas: number; actualizado_en: number }[] {
+  return nube.d1.sqlite
+    .prepare(
+      `SELECT de_jugador_id, a_jugador_id, estrellas, actualizado_en FROM puntuaciones
+       WHERE partido_id = ? ORDER BY de_jugador_id, a_jugador_id`,
+    )
+    .all(partidoId)
+    .map((f) => ({ ...(f as ReturnType<typeof puntuacionesEnLaNube>[number]) }))
+}
+
+/** Manda un lote crudo a POST /api/grupos/:grupoId/sync (como si fuera otro celular). */
+export function subirLote(nube: Nube, grupoId: string, lote: unknown): Promise<Response> {
+  return nube.fetch(`https://x/api/grupos/${grupoId}/sync`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(lote),
+  })
+}

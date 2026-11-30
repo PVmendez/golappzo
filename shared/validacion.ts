@@ -3,12 +3,14 @@
 import { PATRON_ID_GRUPO } from './ids'
 import type {
   Equipo,
+  EstrellasJugador,
   Evento,
   Grupo,
   Jugador,
   LoteSync,
   Partido,
   PartidoJugador,
+  Puntuacion,
   RespuestaGrupo,
   TipoEvento,
 } from './tipos'
@@ -170,6 +172,31 @@ function parsearEvento(v: unknown, i: number): Evento {
 }
 
 /**
+ * Forma de una puntuación. Las estrellas solo tienen que ser un número: que sea un entero de
+ * 1 a 5 es una regla de negocio que el Worker aplica descartando en silencio (US-11), para
+ * que una puntuación mala no corte la subida del resto del lote.
+ */
+function parsearPuntuacion(v: unknown, i: number): Puntuacion {
+  const donde = `puntuaciones[${i}]`
+  if (!esObjeto(v)) falla(donde, 'debe ser un objeto')
+  soloClaves(v, ['partidoId', 'deJugadorId', 'aJugadorId', 'estrellas', 'actualizadoEn'], donde)
+  if (typeof v.estrellas !== 'number' || !Number.isFinite(v.estrellas)) falla(donde, 'estrellas debe ser un número')
+  return {
+    partidoId: id(v, 'partidoId', donde),
+    deJugadorId: id(v, 'deJugadorId', donde),
+    aJugadorId: id(v, 'aJugadorId', donde),
+    estrellas: v.estrellas,
+    actualizadoEn: instante(v, 'actualizadoEn', donde),
+  }
+}
+
+function parsearEstrellasJugador(v: unknown, i: number): EstrellasJugador {
+  const donde = `estrellas[${i}]`
+  if (!esObjeto(v)) falla(donde, 'debe ser un objeto')
+  return { jugadorId: id(v, 'jugadorId', donde), cantidad: instante(v, 'cantidad', donde), suma: instante(v, 'suma', donde) }
+}
+
+/**
  * Valida forma, tipos y tamaños de un lote y que grupo, jugadores y partidos sean del
  * `grupoId` de la URL. Devuelve una copia limpia o tira LoteInvalidoError.
  * Lo que depende de la base (que el partido de un evento sea del grupo, etc.) lo valida
@@ -178,13 +205,14 @@ function parsearEvento(v: unknown, i: number): Evento {
 export function parsearLote(valor: unknown, grupoId: string): LoteSync {
   if (!esIdGrupo(grupoId)) falla('url', 'id de grupo inválido')
   if (!esObjeto(valor)) falla('lote', 'debe ser un objeto')
-  soloClaves(valor, ['grupo', 'jugadores', 'partidos', 'partidoJugadores', 'eventos'], 'lote')
-  const lote = parsearArreglos(valor, grupoId, LIMITES.itemsPorArreglo)
+  soloClaves(valor, ['grupo', 'jugadores', 'partidos', 'partidoJugadores', 'eventos', 'puntuaciones'], 'lote')
+  const lote: LoteSync = parsearArreglos(valor, grupoId, LIMITES.itemsPorArreglo)
   if (valor.grupo !== undefined) lote.grupo = parsearGrupo(valor.grupo, grupoId)
+  if (valor.puntuaciones !== undefined) lote.puntuaciones = arreglo(valor, 'puntuaciones').map(parsearPuntuacion)
   return lote
 }
 
-function parsearArreglos(valor: Obj, grupoId: string, maximo: number): LoteSync {
+function parsearArreglos(valor: Obj, grupoId: string, maximo: number): Omit<LoteSync, 'grupo' | 'puntuaciones'> {
   return {
     jugadores: arreglo(valor, 'jugadores', maximo).map((j, i) => parsearJugador(j, i, grupoId)),
     partidos: arreglo(valor, 'partidos', maximo).map((p, i) => parsearPartido(p, i, grupoId)),
@@ -202,5 +230,10 @@ export function parsearRespuestaGrupo(valor: unknown, grupoId: string): Respuest
   if (!esIdGrupo(grupoId)) falla('url', 'id de grupo inválido')
   if (!esObjeto(valor)) falla('respuesta', 'debe ser un objeto')
   const grupo = parsearGrupo(valor.grupo, grupoId)
-  return { grupo, ...parsearArreglos(valor, grupoId, Number.POSITIVE_INFINITY) }
+  // `estrellas` es opcional para tolerar un Worker anterior a US-11.
+  const estrellas =
+    valor.estrellas === undefined
+      ? []
+      : arreglo(valor, 'estrellas', Number.POSITIVE_INFINITY).map(parsearEstrellasJugador)
+  return { grupo, ...parsearArreglos(valor, grupoId, Number.POSITIVE_INFINITY), estrellas }
 }

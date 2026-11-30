@@ -27,6 +27,17 @@ export function marcarEsteCelular(partidoId: Id): void {
   avisar()
 }
 
+/** Este celular deja de marcar el partido (al terminarlo, US-07). Nunca tira. */
+export function dejarDeMarcar(partidoId: Id): void {
+  enMemoria.delete(partidoId)
+  try {
+    localStorage.removeItem(claveMarcador(partidoId))
+  } catch {
+    // Sin localStorage no hay nada que borrar.
+  }
+  avisar()
+}
+
 /**
  * "Tomar el marcador" (spec 0.6): este celular pasa a marcar el partido. No se avisa al otro
  * celular (no hay tiempo real); si los dos siguen marcando, se suman los eventos de ambos
