@@ -22,6 +22,11 @@ async function crearGrupoCon(page: Page, nombre: string, jugadores: string[]): P
     await campo.press('Enter')
     await expect(campo).toHaveValue('')
   }
+  // El campo se vacía antes de que IndexedDB guarde: esperar a que estén todos en la lista
+  // antes de navegar, o la última alta puede quedar a medio escribir.
+  for (const j of jugadores) {
+    await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${j.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })).toBeVisible()
+  }
   return grupoId
 }
 
