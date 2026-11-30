@@ -29,8 +29,8 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-03] El Juego sincroniza cada 10 s (el resto de la app cada 30 s), además de en cada escritura. Si un envío falla con señal débil (el evento `online` no salta), el gol se reintenta antes y los que miran desde otro celular lo ven antes. Se implementa con US-04, cuando el Juego empieza a escribir.
 - [US-03] Entrar directo al Juego al abrir la app (spec 0.5) va con US-06, que tiene ese escenario ("cronómetro tras cerrar la app"). En US-03 se vuelve al partido con "Volver al partido" del hub.
 - [US-04] Equipo A verde y Equipo B ámbar (los colores ya definidos en el tema), botones en orden alfabético con el contador de goles del partido.
-- [US-04] Si un equipo tiene más de 5 jugadores, sus botones se reparten en dos subcolumnas. Así en F7 se respeta el mínimo de 1/7 del alto sin scroll.
-- [US-04] Confirmación de gol: destello del botón, "+1" y vibración de 100 ms; sin sonido. Se ve de lejos y no molesta.
+- [US-04] Si un equipo tiene más de 4 jugadores, sus botones se reparten en dos subcolumnas. Así en F7 se respeta el mínimo de 1/7 del alto sin scroll y el marcador no queda chico (con 5 en una columna, en 640 px quedaba de unos 60 px).
+- [US-04] Confirmación de gol: destello del botón, "+1" grande sobre el número del equipo en el marcador y vibración de 100 ms; sin sonido. Se ve de lejos y no molesta.
 - [US-05] El botón dice "Deshacer gol de <nombre>" y muestra "Gol de <nombre> anulado". Compensa la falta de confirmación mostrando qué se anula.
 - [US-05] Se puede deshacer varias veces seguidas, del último gol hacia atrás; no hay rehacer.
 - [US-06] El cronómetro es cuenta regresiva ("Faltan MM:SS"), no se pausa, y al llegar a 0 muestra "¡Tiempo!" con alerta pero no cierra el partido. En la cancha importa cuánto falta; cerrar es decisión del grupo.
@@ -50,4 +50,4 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-04] Si el celular no puede guardar en localStorage que es el que marca, lo recuerda en memoria mientras la app está abierta. Motivo: que el que tocó "Empezar partido" pueda marcar igual.
 - [US-09] Un gol tiene a lo sumo una asistencia; si llegan dos, cuenta la primera. Motivo: coherencia de estadísticas.
 - [Técnica] El Juego acelera la sincronización a cada 10 s registrando un "intervalo preferido" para el grupo, en vez de detectar la ruta. Motivo: no atar la capa de datos al router.
-- [US-04] La columna de un equipo se parte en dos con más de 4 jugadores (no 5). Motivo: con 5 en una columna, en un celular de 640 px el marcador quedaba de unos 60 px.
+- [Técnica] El orden de los eventos usa el reloj del celular que marca. Si después de "Tomar el marcador" marcan dos celulares con relojes desfasados, "Deshacer" podría anular el gol del otro. Aceptado en el MVP porque marca un solo celular.
