@@ -14,7 +14,8 @@
 // - Sonido: módulo `src/logica/sonido.ts` con `sonarAlerta()` y `desbloquearAudio()` (acá se
 //   mockea). La alerta de arquero y la de "¡Tiempo!" llaman a `sonarAlerta()` una vez.
 //   Vibración de arquero: navigator.vibrate([300, 150, 300]); "¡Tiempo!" también vibra.
-//   `desbloquearAudio()` se llama al tocar "Empezar partido" y con el primer toque en el Juego.
+//   `desbloquearAudio()` se llama al tocar "Iniciar partido" (paso 2 del armado) y con el
+//   primer toque en el Juego.
 // - Wake Lock: navigator.wakeLock.request('screen') al entrar al Juego (marcar o mirar), de
 //   nuevo en cada visibilitychange a visible, release() al salir. Sin Wake Lock o si lo
 //   rechazan: una sola vez el texto "Tu celular puede apagar la pantalla. Subí el tiempo de bloqueo."
@@ -664,27 +665,31 @@ describe('Cambio de arquero (US-10)', () => {
 
 // =====================================================================================
 describe('Desbloqueo del audio (US-10)', () => {
-  it('tocar "Empezar partido" desbloquea el audio', async () => {
+  it('tocar "Iniciar partido" desbloquea el audio', async () => {
     const user = userEvent.setup()
-    // Dado que armé los equipos
+    // Dado que armé el partido (paso 1: presentes) y los equipos (paso 2)
     const grupo = await crearGrupo('Fútbol de los martes')
     await agregarJugador(grupo.id, 'Juan')
     await agregarJugador(grupo.id, 'Pedro')
     const router = abrir(`/g/${grupo.id}/armar`)
     expect(await screen.findByRole('heading', { name: 'Armar partido' })).toBeVisible()
+    for (const nombre of ['Juan', 'Pedro']) {
+      const casilla = await screen.findByRole('checkbox', { name: new RegExp(`^${nombre}( Invitado)?$`) })
+      if (!(casilla as HTMLInputElement).checked) await user.click(casilla)
+    }
+    await user.click(screen.getByRole('button', { name: 'Armar equipos' }))
+    expect(await screen.findByRole('heading', { name: 'Equipos' })).toBeVisible()
     for (const [nombre, equipo] of [
       ['Juan', 'A'],
       ['Pedro', 'B'],
     ] as const) {
-      const casilla = await screen.findByRole('checkbox', { name: new RegExp(`^${nombre}( Invitado)?$`) })
-      if (!(casilla as HTMLInputElement).checked) await user.click(casilla)
-      const fila = screen.getAllByRole('listitem').find((li) => li.contains(casilla))!
+      const fila = screen.getAllByRole('listitem').find((li) => within(li).queryByText(nombre) !== null)!
       await user.click(within(fila).getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) }))
     }
     expect(sonido.desbloquearAudio).not.toHaveBeenCalled()
 
-    // Cuando toco "Empezar partido"
-    await user.click(screen.getByRole('button', { name: 'Empezar partido' }))
+    // Cuando toco "Iniciar partido"
+    await user.click(screen.getByRole('button', { name: 'Iniciar partido' }))
 
     // Entonces el audio queda desbloqueado y entro al Juego
     expect(sonido.desbloquearAudio).toHaveBeenCalled()

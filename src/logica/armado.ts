@@ -34,13 +34,28 @@ export function textoResumen(asignacion: Asignacion): string {
   return `Presentes: ${presentes} · Equipo A: ${equipoA} · Equipo B: ${equipoB}`
 }
 
+/** Resumen del paso 1: "Presentes: 8 de 10" (contra los jugadores del formato, solo informativo). */
+export function textoPresentes(asignacion: Asignacion, formato: Formato): string {
+  return `Presentes: ${resumenArmado(asignacion).presentes} de ${formato * 2}`
+}
+
+/** Motivo por el que "Armar equipos" (paso 1 → paso 2) está deshabilitado, o null si se puede pasar. */
+export function motivoNoArmarEquipos(asignacion: Asignacion): string | null {
+  return resumenArmado(asignacion).presentes < 2 ? 'Elegí al menos 2 jugadores' : null
+}
+
+/** Línea informativa del paso 2: "Fútbol 5 · Arquero cada 6 min". */
+export function textoConfiguracion(formato: Formato, cambioArqueroMin: number): string {
+  return `Fútbol ${formato} · Arquero cada ${cambioArqueroMin} min`
+}
+
 /** Texto informativo debajo del selector de formato. */
 export function textoJugadoresFormato(formato: Formato): string {
   return `${formato * 2} jugadores`
 }
 
 /**
- * Motivo por el que "Empezar partido" está deshabilitado, o null si se puede empezar.
+ * Motivo por el que "Iniciar partido" está deshabilitado, o null si se puede empezar.
  * Si faltan las dos cosas, manda "un jugador en cada equipo" (primero en la spec).
  */
 export function motivoNoEmpezar(asignacion: Asignacion): string | null {

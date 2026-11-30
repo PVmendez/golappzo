@@ -7,6 +7,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - Nube en Cloudflare (Worker + D1), no Firebase.
 - Deshacer sin confirmación (US-05).
 - Puntuación con estrellas (US-11): cada uno desde su celular, después del partido.
+- [US-03] Armado en dos pasos en la misma ruta (pedido de Pablo, 2026-11-30): "Armar partido" (formato, arquero, invitados, presentes; "Armar equipos" pide al menos 2) y después "Equipos" (A/B solo de presentes, "‹ Volver" conserva todo, "Iniciar partido" reemplaza a "Empezar partido"). Reemplaza la decisión de un solo paso.
 
 ## Tomadas durante el desarrollo
 - [Global] Rutas SPA: `/`, `/g/:grupoId` (link del grupo y hub), `/jugadores`, `/armar`, `/partido/:id`, `/partido/:id/resumen`, `/estadisticas`, `/puntuar/:partidoId`. Un link corto y una pantalla por tarea.
@@ -47,7 +48,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-08] Promedio de estrellas = promedio de todas las puntuaciones recibidas en todos los partidos; "—" si no tiene.
 - [Técnica] Si la nube rechaza un cambio (4xx), se aparta a la tabla local `rechazados` y el resto sigue subiendo. En el MVP no se muestra en pantalla. Motivo: que un dato inválido no frene la sincronización del grupo.
 - [Técnica] El Worker detecta ids repetidos entre grupos dentro de la misma transacción y responde 409. Hay que verificar ese comportamiento contra el D1 real de Cloudflare cuando exista la base.
-- [US-04] Si el celular no puede guardar en localStorage que es el que marca, lo recuerda en memoria mientras la app está abierta. Motivo: que el que tocó "Empezar partido" pueda marcar igual.
+- [US-04] Si el celular no puede guardar en localStorage que es el que marca, lo recuerda en memoria mientras la app está abierta. Motivo: que el que tocó "Iniciar partido" pueda marcar igual.
 - [US-09] Un gol tiene a lo sumo una asistencia; si llegan dos, cuenta la primera. Motivo: coherencia de estadísticas.
 - [Técnica] El Juego acelera la sincronización a cada 10 s registrando un "intervalo preferido" para el grupo, en vez de detectar la ruta. Motivo: no atar la capa de datos al router.
 - [Técnica] El orden de los eventos usa el reloj del celular que marca. Si después de "Tomar el marcador" marcan dos celulares con relojes desfasados, "Deshacer" podría anular el gol del otro. Aceptado en el MVP porque marca un solo celular.
@@ -73,3 +74,4 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [Revisión final, técnica] Un 408 o 429 al subir la cola se trata como error pasajero y se reintenta, en vez de mandar los goles a `rechazados`.
 - [Revisión final, técnica] El CI aplica las migraciones al D1 local antes de los e2e. Se sacó de la API documentada el `GET /estadisticas`: las estadísticas se calculan en el celular.
 - [Revisión final, riesgo aceptado] Sin cuentas, quien tiene el link puede mandar puntuaciones a nombre de otro jugador del partido. Mitigado: solo puntúan quienes jugaron, plazo de 24 h y el GET solo devuelve promedios. Tampoco hay rate limit en la API; para después del MVP, una regla de Rate Limiting de Cloudflare sobre `/api/*`.
+- [US-03] En el armado en dos pasos, el "atrás" del celular en "Equipos" vuelve a "Armar partido" como "‹ Volver"; el armado a medias no se guarda y el diálogo de desparejos sigue diciendo "¿Empezar igual?" / "Empezar igual". Motivo: no perder lo armado por un gesto y no cambiar textos que no pidió Pablo.

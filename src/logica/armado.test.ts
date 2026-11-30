@@ -7,9 +7,11 @@ import {
   ajustarCambioArquero,
   avisoDesparejos,
   equiposParaEmpezar,
+  motivoNoArmarEquipos,
   motivoNoEmpezar,
   resumenArmado,
   textoJugadoresFormato,
+  textoPresentes,
   textoResumen,
   valoresIniciales,
   type Asignacion,
@@ -58,6 +60,39 @@ describe('armado: resumen y textos (US-03)', () => {
   it('el texto informativo del formato: Fútbol 5 = "10 jugadores", Fútbol 7 = "14 jugadores"', () => {
     expect(textoJugadoresFormato(5)).toBe('10 jugadores')
     expect(textoJugadoresFormato(7)).toBe('14 jugadores')
+  })
+})
+
+describe('armado en dos pasos: paso 1 "Armar partido" (presentes)', () => {
+  it('el resumen del paso 1 dice cuántos vinieron sobre los que pide el formato: "Presentes: 8 de 10"', () => {
+    // Dado que marqué 8 presentes (sin equipo todavía) en Fútbol 5
+    const asig = asignacion(0, 0, 8)
+    // Cuando calculo el resumen del paso 1
+    // Entonces dice "Presentes: 8 de 10"
+    expect(textoPresentes(asig, 5)).toBe('Presentes: 8 de 10')
+    // Y en Fútbol 7 compara contra 14
+    expect(textoPresentes(asig, 7)).toBe('Presentes: 8 de 14')
+    // Y cuenta a todos los presentes, tengan o no equipo
+    expect(textoPresentes(asignacion(2, 1, 1), 5)).toBe('Presentes: 4 de 10')
+    expect(textoPresentes({}, 5)).toBe('Presentes: 0 de 10')
+    // Y si vinieron de más lo muestra igual (el formato es informativo)
+    expect(textoPresentes(asignacion(0, 0, 12), 5)).toBe('Presentes: 12 de 10')
+  })
+
+  it('"Armar equipos" está bloqueado con menos de 2 presentes: "Elegí al menos 2 jugadores"', () => {
+    // Dado que no marqué a nadie, o a uno solo
+    // Entonces "Armar equipos" está bloqueado con ese motivo
+    expect(motivoNoArmarEquipos({})).toBe('Elegí al menos 2 jugadores')
+    expect(motivoNoArmarEquipos(asignacion(0, 0, 1))).toBe('Elegí al menos 2 jugadores')
+    expect(motivoNoArmarEquipos(asignacion(1, 0))).toBe('Elegí al menos 2 jugadores')
+  })
+
+  it('con 2 o más presentes se puede pasar a armar los equipos, tengan o no equipo', () => {
+    // Dado 2 presentes sin equipo
+    // Entonces no hay motivo para bloquear "Armar equipos"
+    expect(motivoNoArmarEquipos(asignacion(0, 0, 2))).toBeNull()
+    expect(motivoNoArmarEquipos(asignacion(5, 4, 1))).toBeNull()
+    expect(motivoNoArmarEquipos(asignacion(0, 0, 14))).toBeNull()
   })
 })
 
