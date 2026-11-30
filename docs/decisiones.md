@@ -47,3 +47,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-08] Promedio de estrellas = promedio de todas las puntuaciones recibidas en todos los partidos; "—" si no tiene.
 - [Técnica] Si la nube rechaza un cambio (4xx), se aparta a la tabla local `rechazados` y el resto sigue subiendo. En el MVP no se muestra en pantalla. Motivo: que un dato inválido no frene la sincronización del grupo.
 - [Técnica] El Worker detecta ids repetidos entre grupos dentro de la misma transacción y responde 409. Hay que verificar ese comportamiento contra el D1 real de Cloudflare cuando exista la base.
+- [US-04] Si el celular no puede guardar en localStorage que es el que marca, lo recuerda en memoria mientras la app está abierta. Motivo: que el que tocó "Empezar partido" pueda marcar igual.
+- [US-09] Un gol tiene a lo sumo una asistencia; si llegan dos, cuenta la primera. Motivo: coherencia de estadísticas.

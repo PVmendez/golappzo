@@ -73,3 +73,16 @@ export function partidoJugadoresEnLaNube(nube: Nube, partidoId: string): { jugad
     .all(partidoId)
     .map((f) => ({ ...(f as { jugador_id: string; equipo: string }) }))
 }
+
+/** Eventos de un partido guardados en la nube, leídos directo de D1 en orden de creación (US-04, 05, 09). */
+export function eventosEnLaNube(
+  nube: Nube,
+  partidoId: string,
+): { id: string; tipo: string; jugador_id: string | null; evento_ref: string | null; minuto_ms: number }[] {
+  return nube.d1.sqlite
+    .prepare(
+      'SELECT id, tipo, jugador_id, evento_ref, minuto_ms FROM eventos WHERE partido_id = ? ORDER BY creado_en, id',
+    )
+    .all(partidoId)
+    .map((f) => ({ ...(f as ReturnType<typeof eventosEnLaNube>[number]) }))
+}
