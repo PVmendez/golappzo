@@ -6,7 +6,7 @@ import { useJugadoresDelPartido, usePartido, type JugadorDelPartido } from '../d
 import { misPuntuaciones, puntuar } from '../datos/puntuaciones'
 import { elegirSoy, useSoy } from '../datos/soy'
 import { BarraSuperior } from '../componentes/BarraSuperior'
-import { botonPrincipal, botonSecundario } from '../componentes/estilos'
+import { botonPrincipal, botonSecundario, tituloPantalla } from '../componentes/estilos'
 import { useAhora } from '../hooks/useAhora'
 import { ESTRELLAS, nombreEstrella, pasoPuntuar } from '../logica/puntuar'
 import { nombreConInvitado } from '../logica/resumen'
@@ -91,7 +91,7 @@ function Aviso({ grupoId, texto }: { grupoId: Id; texto: string }) {
 function QuienSos({ jugadores, onElegir }: { jugadores: JugadorDelPartido[]; onElegir: (id: Id) => void }) {
   return (
     <>
-      <h1 className="text-4xl font-black">¿Quién sos?</h1>
+      <h1 className={tituloPantalla}>¿Quién sos?</h1>
       <p className="text-xl">Elegí tu nombre. Lo recordamos en este celular.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {jugadores.map((j) => (
@@ -99,7 +99,8 @@ function QuienSos({ jugadores, onElegir }: { jugadores: JugadorDelPartido[]; onE
             key={j.id}
             type="button"
             onClick={() => onElegir(j.id)}
-            className={`flex min-h-16 items-center justify-center rounded-2xl border-2 ${colorBorde[j.equipo]} bg-tiza/5 px-3 text-2xl font-bold break-words active:bg-tiza/20`}
+            data-equipo={j.equipo}
+            className="tercio corte titular flex min-h-16 items-center justify-start py-2 pr-3 pl-5 text-[1.6rem] break-words [--corte:0.5rem]"
           >
             {nombreConInvitado(j.nombre, j.invitado)}
           </button>
@@ -184,9 +185,9 @@ function Estrellas({ grupoId, partidoId, soy, jugadores, onCambiar }: PropsEstre
             <section
               key={equipo}
               aria-label={`Equipo ${equipo}`}
-              className={`flex flex-col gap-3 rounded-2xl border-2 ${colorBorde[equipo]} p-4`}
+              className={`flex flex-col gap-3 border-t-4 bg-panel/80 p-4 ${colorBorde[equipo]}`}
             >
-              <h2 aria-hidden="true" className={`text-2xl font-black ${colorTexto[equipo]}`}>
+              <h2 aria-hidden="true" className={`titular text-[1.75rem] ${colorTexto[equipo]}`}>
                 Equipo {equipo}
               </h2>
               {delEquipo.map((j) => (
@@ -202,7 +203,7 @@ function Estrellas({ grupoId, partidoId, soy, jugadores, onCambiar }: PropsEstre
         })}
       </div>
 
-      <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-cancha pt-2 pb-4">
+      <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-gradient-to-t from-noche via-noche/95 to-noche/0 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p aria-live="polite" className="min-h-7 text-center text-xl font-bold">
           {guardado === 'guardado' && <span className="text-equipo-a">Guardado</span>}
           {guardado === 'error' && <span>No se pudo guardar. Probá de nuevo.</span>}
@@ -238,7 +239,7 @@ function FilaEstrellas({ nombre, valor, onElegir }: PropsFila) {
 
   return (
     <div className="flex flex-col gap-1">
-      <p aria-hidden="true" className="text-xl font-bold break-words">
+      <p aria-hidden="true" className="titular text-[1.5rem] font-extrabold break-words">
         {nombre}
       </p>
       <div role="radiogroup" aria-label={nombre} className="flex gap-1">

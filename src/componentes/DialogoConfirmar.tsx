@@ -29,13 +29,13 @@ export function DialogoConfirmar({ titulo, texto, confirmar, cancelar, onConfirm
         onKeyDown={(e) => {
           if (e.key === 'Escape') onCancelar()
         }}
-        className="flex w-full max-w-md flex-col gap-5 rounded-3xl border-2 border-tiza/30 bg-cancha p-6"
+        className="flex w-full max-w-md flex-col gap-5 border-t-4 border-vivo bg-cancha p-6 shadow-2xl"
       >
-        <h2 id={idTitulo} className="text-3xl font-black">
+        <h2 id={idTitulo} className="titular text-[2.25rem]">
           {titulo}
         </h2>
         {texto && (
-          <p id={idTexto} className="text-[clamp(1.75rem,9vw,3rem)] font-black tabular-nums">
+          <p id={idTexto} className="titular text-[clamp(2rem,10vw,3.25rem)] normal-case tabular-nums">
             {texto}
           </p>
         )}

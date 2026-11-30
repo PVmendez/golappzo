@@ -36,7 +36,7 @@ export function CargaGrupo() {
 
   return (
     <main className="flex h-full items-center justify-center p-6">
-      <p role="status" className="text-xl opacity-70">
+      <p role="status" className="text-xl text-niebla">
         Cargando…
       </p>
     </main>

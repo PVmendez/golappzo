@@ -37,3 +37,25 @@ export function textoGoleadores(goleadores: readonly Goleador[]): string | null 
   if (lista.length === 0) return null
   return `Goles: ${lista.map((g) => `${g.nombre} ${g.goles}`).join(', ')}`
 }
+
+interface ConGoles {
+  goles: number
+  pj: number
+}
+
+/** Goleador del grupo para el bloque destacado: el primero de la tabla si hizo al menos un gol. */
+export function liderGoleador<F extends ConGoles>(filas: readonly F[]): F | null {
+  const primero = filas[0]
+  return primero && primero.goles > 0 ? primero : null
+}
+
+/** "Goleador del grupo · 1 partido" / "· 4 partidos". */
+export function textoLider(pj: number): string {
+  return `Goleador del grupo · ${pj} ${pj === 1 ? 'partido' : 'partidos'}`
+}
+
+/** Largo (0–100 %) de la barra de goles de una fila, proporcional al máximo de la tabla. */
+export function largoBarra(goles: number, maximo: number): number {
+  if (!(maximo > 0) || goles <= 0) return 0
+  return Math.min(100, (goles / maximo) * 100)
+}

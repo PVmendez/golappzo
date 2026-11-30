@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { LIMITES } from '../../shared/validacion'
-import { botonPrincipal, campoTexto } from './estilos'
+import { botonPrincipal, campoTexto, tituloSeccion } from './estilos'
 
 interface Props {
   titulo?: string
@@ -31,7 +31,7 @@ export function FormularioGrupo({ titulo, onCrear }: Props) {
   return (
     <form onSubmit={enviar} className="flex w-full flex-col gap-3" aria-labelledby={titulo ? idTitulo : undefined}>
       {titulo && (
-        <h2 id={idTitulo} className="text-2xl font-black">
+        <h2 id={idTitulo} className={tituloSeccion}>
           {titulo}
         </h2>
       )}

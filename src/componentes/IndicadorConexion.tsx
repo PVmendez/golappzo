@@ -14,8 +14,8 @@ export function IndicadorConexion({ grupoId, compacto = false }: Props) {
     <p
       role="status"
       title={compacto ? texto : undefined}
-      className={`${compacto ? 'min-w-0 truncate' : 'shrink-0'} rounded-full px-3 py-1 text-sm font-bold ${
-        enLinea ? 'bg-tiza/15 text-tiza' : 'bg-equipo-b text-cancha'
+      className={`${compacto ? 'min-w-0 truncate' : 'shrink-0'} corte px-3 py-1 text-sm font-bold [--corte:0.4rem] ${
+        enLinea ? 'bg-tiza/15 text-tiza' : 'bg-equipo-b text-noche'
       }`}
     >
       {texto}

@@ -1,11 +1,59 @@
 @import 'tailwindcss';
 
-/* Pensado para leerse al aire libre y de noche: fondo oscuro, alto contraste. */
+/*
+ * Estilo "Transmisión": gráficos de una transmisión de fútbol por TV, de noche. Fondo azul
+ * noche con foco de estadio, letra condensada itálica en mayúsculas, cortes en diagonal.
+ * Pensado para leerse al aire libre y a 15 m: alto contraste siempre.
+ */
+
+/* Fuentes propias (OFL, ver src/fuentes/): van en el precache del service worker, así la app
+   se ve igual sin señal. Si no cargan, el fallback condensado/sans del sistema se lee igual. */
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fuentes/barlow-condensed-latin-800-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+  src: url('./fuentes/barlow-condensed-latin-900-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 800 900;
+  font-display: swap;
+  src: url('./fuentes/barlow-condensed-latin-800-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fuentes/inter-latin-wght-normal.woff2') format('woff2');
+}
+
 @theme {
-  --color-cancha: #0b0f0c;
+  /* Fondo: del foco de arriba al negro azulado de abajo. */
+  --color-foco: #1d2b48;
+  --color-cancha: #0a0f1c;
+  --color-noche: #05070d;
+  --color-panel: #0d1322;
   --color-tiza: #f5f5f0;
+  /* Texto secundario (9:1 sobre noche). */
+  --color-niebla: #9fb0cf;
+  --color-vivo: #ff2d55;
   --color-equipo-a: #22c55e;
-  --color-equipo-b: #f59e0b;
+  --color-equipo-b: #ff8a1f;
+
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-titular:
+    'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue Condensed', sans-serif-condensed,
+    system-ui, sans-serif;
 }
 
 html,
@@ -15,11 +63,149 @@ body,
 }
 
 body {
-  background: var(--color-cancha);
+  background-color: var(--color-noche);
+  background-image: radial-gradient(
+    120% 55% at 50% -8%,
+    var(--color-foco) 0,
+    var(--color-cancha) 55%,
+    var(--color-noche) 100%
+  );
+  background-attachment: fixed;
   color: var(--color-tiza);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+}
+
+/* Franjas de pasto, muy sutiles, en la mitad de abajo de la pantalla. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 60%;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.025) 0 12.5%, transparent 12.5% 25%);
+  mask-image: linear-gradient(transparent, #000);
+  pointer-events: none;
+}
+
+#root {
+  position: relative;
+}
+
+@layer components {
+  /* Títulos y números de transmisión: condensada itálica en mayúsculas (el texto queda igual en el DOM). */
+  .titular {
+    font-family: var(--font-titular);
+    font-style: italic;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    line-height: 0.95;
+  }
+
+  /* Corte en diagonal (paralelogramo). `--corte` = cuánto entra la diagonal. */
+  .corte {
+    clip-path: polygon(var(--corte, 0.6rem) 0, 100% 0, calc(100% - var(--corte, 0.6rem)) 100%, 0 100%);
+  }
+
+  /* El clip-path recorta el outline normal: el foco de teclado va por dentro del corte. */
+  .corte:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: -3px;
+  }
+
+  /* Botón "tercio inferior": franja del equipo a la izquierda y degradé del color a azul noche. */
+  .tercio {
+    --tc: var(--color-equipo-a);
+    position: relative;
+    color: #fff;
+    background-color: var(--color-panel);
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--tc) 34%, #0a0f1c), var(--color-panel) 75%);
+    box-shadow:
+      inset 0.45rem 0 0 var(--tc),
+      inset 0 1px 0 rgb(255 255 255 / 0.12);
+    transition:
+      transform 80ms,
+      background-color 150ms;
+  }
+  .tercio[data-equipo='B'] {
+    --tc: var(--color-equipo-b);
+  }
+  .tercio[data-equipo='ninguno'] {
+    --tc: rgb(255 255 255 / 0.35);
+  }
+  .tercio:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .tercio[data-destello='true'] {
+    background-color: #fff;
+    background-image: none;
+    color: var(--color-noche);
+  }
+  .tercio:focus-visible {
+    outline: none;
+    box-shadow:
+      inset 0.45rem 0 0 var(--tc),
+      inset 0 0 0 3px #fff;
+  }
+
+  /* Franja de cabecera con el color del equipo (columnas de equipos). */
+  .franja-a {
+    background: var(--color-equipo-a);
+    color: var(--color-noche);
+  }
+  .franja-b {
+    background: var(--color-equipo-b);
+    color: var(--color-noche);
+  }
+
+  /* Bloques del marcador: degradé vivo; el color de fondo es el tono más oscuro del degradé
+     (con los números en azul noche el contraste es ≥ 7:1 en todo el bloque). */
+  .bloque-a {
+    background-color: #1fb455;
+    background-image: linear-gradient(100deg, #1fb455, #2fd46a);
+  }
+  .bloque-b {
+    background-color: #f07a10;
+    background-image: linear-gradient(260deg, #f07a10, #ff9a3c);
+  }
+  .bloque-a::after,
+  .bloque-b::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.22), transparent 45%);
+    pointer-events: none;
+  }
+
+  /* Escudo del marcador. */
+  .escudo {
+    clip-path: polygon(50% 0, 100% 18%, 92% 70%, 50% 100%, 8% 70%, 0 18%);
+  }
+
+  /* Botón principal de transmisión: blanco a celeste, letra azul noche. */
+  .boton-tv {
+    background-color: #e4eeff;
+    background-image: linear-gradient(100deg, #fff, #cfe0ff);
+    color: var(--color-noche);
+  }
+}
+
+/* Indicador "EN VIVO": punto rojo que late. */
+@keyframes latido {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 45 85 / 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 0.45rem rgb(255 45 85 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 45 85 / 0);
+  }
+}
+
+.animar-latido {
+  animation: latido 1.4s ease-out infinite;
 }
 
 /* Juego (US-04/US-09): "+1" que sube y se desvanece y barra de 5 s del panel de asistencia. */
@@ -60,10 +246,53 @@ body {
   animation: vaciar 5000ms linear forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .animar-mas-uno {
-    animation: none;
+/* Cortina "GOL" (con prefers-reduced-motion no se monta: lo decide useMovimientoReducido): entra en diagonal desde la izquierda, se queda y sale por la derecha. */
+@keyframes cortina {
+  0% {
+    clip-path: polygon(0 0, 0 0, -25% 100%, -25% 100%);
   }
+  22% {
+    clip-path: polygon(0 0, 125% 0, 100% 100%, -25% 100%);
+  }
+  78% {
+    clip-path: polygon(0 0, 125% 0, 100% 100%, -25% 100%);
+  }
+  100% {
+    clip-path: polygon(125% 0, 125% 0, 100% 100%, 100% 100%);
+  }
+}
+
+@keyframes cortina-texto {
+  0%,
+  15% {
+    opacity: 0;
+    transform: translateX(-12%);
+  }
+  30%,
+  75% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(12%);
+  }
+}
+
+.animar-cortina {
+  animation: cortina 1200ms cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.animar-cortina-texto {
+  animation: cortina-texto 1200ms ease-out forwards;
+}
+
+.cortina-a {
+  background: linear-gradient(115deg, #073a1c, #0f6b34 60%, #15803d);
+}
+
+.cortina-b {
+  background: linear-gradient(115deg, #4a1f00, #8a3a00 60%, #a34700);
 }
 
 /* US-10: cartel "Cambio de arquero" que parpadea en blanco. */
@@ -85,7 +314,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animar-parpadeo {
+  .animar-mas-uno,
+  .animar-parpadeo,
+  .animar-latido {
     animation: none;
   }
 }

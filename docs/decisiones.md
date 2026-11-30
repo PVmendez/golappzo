@@ -77,3 +77,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-03] En el armado en dos pasos, el "atrás" del celular en "Equipos" vuelve a "Armar partido" como "‹ Volver"; el armado a medias no se guarda y el diálogo de desparejos sigue diciendo "¿Empezar igual?" / "Empezar igual". Motivo: no perder lo armado por un gesto y no cambiar textos que no pidió Pablo.
 
 - [US-03, armado en dos pasos] El resumen del paso 1 cuenta contra lo que pide el formato ("Presentes: 8 de 10" en F5, "de 14" en F7) y no contra el total de la lista. Motivo: lo que importa al armar es cuántos faltan para completar el partido.
+
+- [Rediseño "Transmisión"] Pablo eligió el estilo de gráficos de TV entre tres prototipos. La cortina "GOL" queda solo sobre el marcador (no a pantalla completa) para no tapar la asistencia ni Deshacer; con "reducir movimiento" no aparece. Los números del marcador van en azul noche sobre el color del equipo para llegar a contraste 7:1. Las fuentes (Barlow Condensed, Inter) se sirven desde la app y entran al precache, por la regla de offline primero.

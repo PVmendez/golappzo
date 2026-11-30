@@ -11,12 +11,13 @@ interface Props {
   onVolver?: () => void
 }
 
-const claseVolver = 'flex min-h-12 shrink-0 items-center rounded-xl px-3 text-lg font-bold active:bg-tiza/15'
+const claseVolver =
+  'corte titular flex min-h-12 shrink-0 items-center px-4 text-[1.35rem] font-extrabold [--corte:0.4rem] active:bg-tiza/15'
 
 /** Barra de arriba común (spec 0.1 y 0.4): "‹ Volver", nombre del grupo e indicador de conexión. */
 export function BarraSuperior({ grupoId, nombreGrupo, volver = false, onVolver }: Props) {
   return (
-    <header className="flex min-h-14 items-center gap-3 border-b border-tiza/15 px-3 py-2">
+    <header className="flex min-h-14 items-center gap-3 border-b border-tiza/10 bg-noche/40 px-3 py-2 backdrop-blur-sm">
       {onVolver ? (
         <button type="button" onClick={onVolver} className={claseVolver}>
           ‹ Volver
@@ -30,7 +31,7 @@ export function BarraSuperior({ grupoId, nombreGrupo, volver = false, onVolver }
         </Link>
       )}
       {nombreGrupo !== undefined && (
-        <p className="min-w-0 flex-1 truncate text-lg font-semibold opacity-80">{nombreGrupo}</p>
+        <p className="min-w-0 flex-1 truncate text-base font-semibold text-niebla">{nombreGrupo}</p>
       )}
       <div className="ml-auto">
         <IndicadorConexion grupoId={grupoId} />
