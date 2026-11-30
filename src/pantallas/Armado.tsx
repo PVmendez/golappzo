@@ -21,6 +21,7 @@ import {
   type Asignacion,
 } from '../logica/armado'
 import { avisoNombreRepetido, separarJugadores } from '../logica/jugadores'
+import { desbloquearAudio } from '../logica/sonido'
 import { useGrupoCargado } from './CargaGrupo'
 
 /** Armado del partido `/g/:grupoId/armar` (US-03) con alta de invitados (US-02). */
@@ -86,6 +87,8 @@ export function Armado() {
 
   function tocarEmpezar() {
     if (motivo || empezando || empezandoRef.current) return
+    // iOS solo habilita el audio tras un toque: así suenan las alertas de arquero y de tiempo (US-10).
+    void desbloquearAudio()
     const aviso = avisoDesparejos(asignacion)
     if (aviso) setConfirmando(aviso)
     else void empezar()
@@ -187,7 +190,10 @@ export function Armado() {
         </div>
       </main>
 
-      {confirmando && <DialogoDesparejos texto={confirmando} onEmpezar={() => void empezar()} onVolver={() => setConfirmando(null)} />}
+      {confirmando && <DialogoDesparejos texto={confirmando} onEmpezar={() => {
+            void desbloquearAudio()
+            void empezar()
+          }} onVolver={() => setConfirmando(null)} />}
     </div>
   )
 }

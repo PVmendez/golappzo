@@ -53,3 +53,11 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [Técnica] El orden de los eventos usa el reloj del celular que marca. Si después de "Tomar el marcador" marcan dos celulares con relojes desfasados, "Deshacer" podría anular el gol del otro. Aceptado en el MVP porque marca un solo celular.
 - [US-04] El mismo jugador no puede sumar dos goles en menos de 400 ms. Motivo: evitar goles dobles por un doble toque al festejar.
 - [US-11] Si la nube recibe una puntuación inválida (fuera de plazo, a uno mismo, de alguien que no jugó), la descarta y sigue con el resto del lote. Motivo: que una puntuación vieja no frene la subida de goles.
+- [US-06] "Equipo A" / "Equipo B" van chicos en las esquinas de abajo del marcador, no en una fila debajo. Motivo: no robarle alto a los números.
+- [US-06] Si un equipo llega a dos dígitos, los números del marcador se achican lo justo para entrar a lo ancho (≈15–17% del alto con "10 – 10", en vez de 20%). Motivo: que nunca se corten; siguen siendo los más grandes de la pantalla.
+- [US-06] El aviso de Wake Lock aparece una vez por entrada al Juego y se va solo a los 15 s o al tocarlo. Motivo: avisar sin tapar el marcador todo el partido.
+- [US-06] "¡Tiempo!" suena igual que el arquero pero vibra más largo (`[600, 200, 600, 200, 600]`); si la app se abre más de 60 s después del final, muestra "¡Tiempo!" sin sonar. Motivo: distinguirlas en el bolsillo y no sonar tarde, igual que el arquero.
+- [US-10] Después del último cambio de arquero antes del final, el contador "Arquero" desaparece. Motivo: no mostrar una cuenta que no termina en nada.
+- [US-10] El cartel "Cambio de arquero" tapa el marcador (no los botones ni "Deshacer") hasta 10 s o hasta tocarlo. Motivo: verse de lejos sin frenar el registro de goles.
+- [US-06] Retomar el partido al abrir (spec 0.5) solo pasa en la primera pantalla de la app; navegando adentro se ve el hub con "Volver al partido" y "atrás" desde el Juego no redirige. Motivo: no atrapar al usuario en el Juego.
+- [US-10] En modo solo mirar se ve el cartel "Cambio de arquero" pero no suena ni vibra. Motivo: el que mira también se entera, sin duplicar el sonido.

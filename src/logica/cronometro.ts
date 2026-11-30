@@ -18,3 +18,13 @@ export function formatoMinutosSegundos(ms: number): string {
 export function textoPartidoEnCurso(msFaltan: number, golesA: number, golesB: number): string {
   return `Partido en curso · Faltan ${formatoMinutosSegundos(msFaltan)} · ${golesA} – ${golesB}`
 }
+
+/** Texto del cronómetro del Juego: "Faltan 35:00" o, al llegar a cero, "¡Tiempo!". */
+export function textoCronometro(ms: number): string {
+  return ms <= 0 ? '¡Tiempo!' : `Faltan ${formatoMinutosSegundos(ms)}`
+}
+
+/** true desde que se cumple la duración del partido (el partido sigue abierto igual). */
+export function tiempoCumplido(partido: Pick<Partido, 'duracionMin' | 'empezadoEn'>, ahora: number): boolean {
+  return msRestantes(partido, ahora) === 0
+}

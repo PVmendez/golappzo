@@ -65,8 +65,8 @@ export function goleadorAnulado(eventos: readonly Evento[], deshacer: Evento | n
   return eventos.find((e) => e.id === deshacer.eventoRef)?.jugadorId ?? null
 }
 
-/** Vibra si el celular lo soporta; nunca tira error. */
-export function vibrar(ms: number = VIBRACION_GOL_MS): void {
+/** Vibra (ms o patrón) si el celular lo soporta; nunca tira error. */
+export function vibrar(ms: number | number[] = VIBRACION_GOL_MS): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms)
   } catch {
