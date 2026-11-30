@@ -177,7 +177,6 @@ tres primeras; tipo `Puntuacion`).
 | `GET  /api/salud`                     | `{ ok: true }`                                   |
 | `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas |
 | `POST /api/grupos/:grupoId/sync`      | Recibe un `LoteSync`, inserta idempotente        |
-| `GET  /api/grupos/:grupoId/estadisticas` | Opcional: la app también puede calcularlas local |
 
 Quien tiene el id del grupo puede leer y escribir en ese grupo (decisión de producto: sin
 cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoId`.

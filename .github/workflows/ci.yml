@@ -17,4 +17,5 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate:local
       - run: npm run e2e

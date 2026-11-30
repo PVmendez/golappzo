@@ -127,7 +127,9 @@ async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof f
   }
   marcarRed(true)
   if (respuesta.ok) return { tipo: 'ok', lote }
-  if (respuesta.status >= 400 && respuesta.status < 500) {
+  // 408 y 429 son pasajeros (proxy, rate limit): se reintentan como un 5xx.
+  const pasajero = respuesta.status === 408 || respuesta.status === 429
+  if (respuesta.status >= 400 && respuesta.status < 500 && !pasajero) {
     const cuerpo = (await respuesta.json().catch(() => null)) as { error?: unknown } | null
     const motivo = typeof cuerpo?.error === 'string' ? cuerpo.error : `HTTP ${respuesta.status}`
     return { tipo: 'rechazado', status: respuesta.status, motivo }

@@ -69,3 +69,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-08] En la tarjeta "Último partido" los goleadores van de más a menos goles y sin cortar la lista; si nadie hizo goles, solo se ve fecha y "0 – 0". Motivo: en F5/F7 la lista entra y no hace falta "…".
 
 - [US-08, técnica] La subida de la cola (`POST /sync`) se corta a los 20 s y se trata como "sin red" (se reintenta en el próximo ciclo). Así un POST colgado con señal débil no deja trabada la bajada de datos que lo espera. Sugerencia del reviewer.
+
+- [Revisión final, técnica] Un 408 o 429 al subir la cola se trata como error pasajero y se reintenta, en vez de mandar los goles a `rechazados`.
+- [Revisión final, técnica] El CI aplica las migraciones al D1 local antes de los e2e. Se sacó de la API documentada el `GET /estadisticas`: las estadísticas se calculan en el celular.
+- [Revisión final, riesgo aceptado] Sin cuentas, quien tiene el link puede mandar puntuaciones a nombre de otro jugador del partido. Mitigado: solo puntúan quienes jugaron, plazo de 24 h y el GET solo devuelve promedios. Tampoco hay rate limit en la API; para después del MVP, una regla de Rate Limiting de Cloudflare sobre `/api/*`.
