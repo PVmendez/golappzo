@@ -1,0 +1,23 @@
+@import 'tailwindcss';
+
+/* Pensado para leerse al aire libre y de noche: fondo oscuro, alto contraste. */
+@theme {
+  --color-cancha: #0b0f0c;
+  --color-tiza: #f5f5f0;
+  --color-equipo-a: #22c55e;
+  --color-equipo-b: #f59e0b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-cancha);
+  color: var(--color-tiza);
+  font-family: system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
