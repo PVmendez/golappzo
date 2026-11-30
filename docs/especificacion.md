@@ -36,7 +36,7 @@ exactos de la UI.
 - `golappzo:grupos`: ids de grupos abiertos en este celular, con nombre y fecha de último uso.
 - `golappzo:marcador:<partidoId>` = `1`: este celular es el que marca ese partido.
 - `golappzo:soy:<grupoId>` = `jugadorId`: quién es el dueño de este celular (US-11).
-- `golappzo:sesion` (y `golappzo:yo`): copia de la sesión de Google (nombre, foto, vínculos por grupo) para
+- `golappzo:sesion` y `golappzo:yo`: copia de la sesión de Google (nombre, foto, vínculos por grupo) para
   mostrarla sin señal (US-12). La sesión de verdad es la cookie.
 
 ### 0.3 Cargar un grupo
@@ -817,7 +817,7 @@ estadísticas juntas. No se usa para las estrellas.
 - Sin señal o sin client ID: no aparece nada; el resto del Inicio igual que en US-01.
 - Con sesión: avatar redondo (foto de Google; si no hay o no carga, la inicial del nombre
   sobre el color del tema) y el nombre de pila al lado. Tocarlo abre `/yo`. Se ve también
-  sin señal (desde `golappzo:sesion` (y `golappzo:yo`)).
+  sin señal (desde `golappzo:sesion` y `golappzo:yo`).
 - Debajo de "Tus grupos" (o del formulario si no hay grupos), link de texto
   "Grupos públicos" → `/explorar`. Se muestra siempre; sin señal, `/explorar` lo avisa.
 - Error al entrar (token rechazado, red caída en el medio): "No pudimos entrar. Probá de
@@ -847,7 +847,7 @@ estadísticas juntas. No se usa para las estrellas.
 - Botones grandes con los habituales en orden alfabético (los invitados no aparecen). Si ya
   hay vínculo, el jugador actual se marca con "(vos)".
 - Tocar un jugador: se manda a la nube; al confirmar, se fija `elegirSoy(grupoId, jugadorId)`,
-  se actualiza `golappzo:sesion` (y `golappzo:yo`) y vuelve al hub. Si ya tenía otro jugador en este grupo, se
+  se actualiza `golappzo:sesion` y `golappzo:yo` y vuelve al hub. Si ya tenía otro jugador en este grupo, se
   reemplaza (un jugador por cuenta por grupo).
 - Si el jugador está vinculado a otra cuenta: "Juan ya está vinculado a otra cuenta" y no
   cambia nada (ni el vínculo ni "Soy").
@@ -895,26 +895,27 @@ estadísticas juntas. No se usa para las estrellas.
 3. Hub → "Vincular mi jugador" → elige "Juan" → vuelve al hub con "Vinculado como Juan ·
    Cambiar"; "Puntuar" ya entra como Juan.
 4. Al abrir la app con sesión y señal se refresca perfil y vínculos (y se suman grupos
-   nuevos). Si la nube dice que la sesión no vale (401), se borra `golappzo:sesion` (y `golappzo:yo`) y se ve
+   nuevos). Si la nube dice que la sesión no vale (401), se borra `golappzo:sesion` y `golappzo:yo` y se ve
    el botón de entrar.
 5. Hub → "Grupo público" prendido → el grupo aparece en `/explorar` → `/publico/:idPublico`.
-6. `/yo` → "Salir" → la nube borra la sesión y la cookie → se borra `golappzo:sesion` (y `golappzo:yo`) →
+6. `/yo` → "Salir" → la nube borra la sesión y la cookie → se borra `golappzo:sesion` y `golappzo:yo` →
    Inicio sin sesión. Los grupos de "Tus grupos" y sus datos locales quedan.
 
 ### Datos
 - **Google**: solo `sub`, nombre y foto (URL). Nunca el email. Se actualizan nombre y foto en
   cada entrada.
-- **D1** (migración nueva `0003_cuentas.sql`, nunca editar las aplicadas):
-  - `cuentas` (`sub` PK, `nombre`, `foto`, `actualizado_en`).
-  - `sesiones` (hash del token PK, `sub`, `vence_en`). La cookie lleva el token aleatorio,
-    la base solo su hash.
-  - `vinculos` (`sub`, `grupo_id`, `jugador_id`, `creado_en`); únicos (`sub`, `grupo_id`) y
-    (`jugador_id`). El jugador tiene que ser del grupo y no invitado.
-  - `grupos` suma `publico` (0 por defecto) e `id_publico` (22 base62, distinto del id
-    secreto; se genera la primera vez que se hace público y se conserva).
-  - `puntuaciones` pasa a (`id` PK, `partido_id`, `a_jugador_id`, `estrellas`,
-    `actualizado_en`), sin quién puntuó. Las existentes reciben un `id` aleatorio y pierden el
-    `de_jugador_id`.
+- **D1** (migraciones nuevas `0003_cuentas.sql` y `0004_puntuaciones_anonimas.sql`, nunca
+  editar las aplicadas):
+  - `usuarios` (`id` = `sub` PK, `nombre`, `foto`, `creado_en`, `actualizado_en`).
+  - `sesiones` (`token_hash` PK, `usuario_id`, `creada_en`, `vence_en`). La cookie lleva el
+    token aleatorio, la base solo su hash.
+  - `vinculos` (`usuario_id`, `grupo_id`, `jugador_id`, `creado_en`); únicos (`usuario_id`,
+    `grupo_id`) y (`jugador_id`). El jugador tiene que ser del grupo y no invitado.
+  - `grupos` suma `publico` (0 por defecto), `id_publico` (22 base62, distinto del id
+    secreto; se genera la primera vez que se hace público y se conserva) y `nombre_busqueda`.
+  - `puntuaciones` se reemplaza por `puntuaciones_anonimas` (`id` PK, `partido_id`,
+    `a_jugador_id`, `estrellas`, `actualizado_en`), sin quién puntuó. Las existentes reciben
+    un `id` aleatorio y pierden el `de_jugador_id`.
 - **Puntuaciones anónimas**: el celular genera un `id` aleatorio por (partido, de, a) y lo
   guarda en IndexedDB junto con su `deJugadorId` (solo local). Al subir manda `id`,
   `partidoId`, `deJugadorId`, `aJugadorId`, `estrellas`, `actualizadoEn`; la nube usa
@@ -931,9 +932,9 @@ estadísticas juntas. No se usa para las estrellas.
 - **Detalle público**: la nube calcula tabla y último partido con las mismas funciones puras
   de US-08 (en `shared/`) y devuelve solo nombres y números: nunca el id del grupo ni ids de
   partidos/eventos.
-- **Estadísticas de Mi perfil**: se calculan en el celular con las funciones de US-08 sobre
-  los datos locales de cada grupo vinculado (descargados en el paso 2). Sin señal se ve lo
-  último que haya.
+- **Estadísticas de Mi perfil**: las calcula la nube con las funciones de US-08 y vienen en
+  el perfil (`GET /api/yo`: PJ, G, A y estrellas por grupo vinculado); el celular suma el
+  total. Se guarda la última respuesta en `golappzo:yo`, así sin señal se ve lo último.
 
 ### Criterios de aceptación
 ```gherkin
@@ -1002,7 +1003,7 @@ Casos borde:
 19. La base no tiene columna con quién puntuó; cambiar una estrella sigue dejando una sola
     puntuación (mismo `id`) y una puntuación a uno mismo o de alguien que no jugó se descarta.
 20. Después de la migración, las puntuaciones viejas siguen sumando en los promedios ★.
-21. "Salir" borra la cookie y `golappzo:sesion` (y `golappzo:yo`), pero deja los grupos y datos locales.
+21. "Salir" borra la cookie y `golappzo:sesion` y `golappzo:yo`, pero deja los grupos y datos locales.
 22. Con la sesión vencida (401), la app vuelve a mostrar "Entrar con Google" sin errores.
 23. La base no guarda el email de Google.
 
