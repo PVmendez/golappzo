@@ -6,7 +6,8 @@ argument-hint: "[número de issue opcional]"
 Actuá como orquestador según la sección "Flujo por historia" de `CLAUDE.md`.
 
 Historia: si se pasó un número ($ARGUMENTS), usá ese issue. Si no, la historia abierta con
-label `historia` de número más bajo.
+label `historia` de número más bajo cuyas dependencias ("Depende de" en el issue) ya
+estén cerradas.
 
 1. Leé el issue y su sección en `docs/producto.md`. Creá la rama `us-XX-...` desde `main`
    actualizado.

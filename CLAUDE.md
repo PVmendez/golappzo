@@ -32,8 +32,9 @@ acá.
 ## Flujo por historia (`/siguiente-historia`)
 
 1. **Elegir.** La historia abierta con el número más bajo entre las que tienen label
-   `historia` (o la que pida Pablo). Leer el issue completo y su sección en
-   `docs/producto.md`.
+   `historia` y cuyas dependencias (línea "Depende de" del issue) ya están cerradas, o la
+   que pida Pablo. Orden esperado del MVP: #1, #3, #2, #4, #5, #6, #9, #10, #7, #8.
+   Leer el issue completo y su sección en `docs/producto.md`.
 2. **Rama.** Desde `main` actualizado: `us-XX-descripcion-corta`.
 3. **Planear.** Escribir en el chat un plan corto: tareas, qué subagente hace cada una,
    qué archivos toca y si cambia el contrato de `shared/tipos.ts` o la API.
