@@ -201,6 +201,23 @@ const SQL_EVENTOS = `
   FROM json_each(?1) WHERE true
   ON CONFLICT(id) DO NOTHING`
 
+// Guarda dentro de la misma transacción del batch: si entre la validación y la escritura
+// otro pedido ocupó un id del lote en otro grupo/partido, json() de un texto inválido tira
+// error y el batch entero se revierte (SQLite no tiene RAISE fuera de triggers).
+const SQL_GUARDA_IDS = `
+  SELECT json(CASE WHEN
+    EXISTS (SELECT 1 FROM jugadores t JOIN json_each(?1) l ON t.id = json_extract(l.value, '$.id')
+            WHERE t.grupo_id <> ?4)
+    OR EXISTS (SELECT 1 FROM partidos t JOIN json_each(?2) l ON t.id = json_extract(l.value, '$.id')
+            WHERE t.grupo_id <> ?4)
+    OR EXISTS (SELECT 1 FROM eventos t JOIN json_each(?3) l ON t.id = json_extract(l.value, '$.id')
+            WHERE t.partido_id <> json_extract(l.value, '$.partidoId'))
+  THEN 'GOLAPPZO_CONFLICTO_DE_IDS' ELSE '1' END) AS ok`
+
+function esConflictoDeIds(e: unknown): boolean {
+  return /malformed JSON/i.test(e instanceof Error ? e.message : String(e))
+}
+
 export async function sincronizarGrupo(db: D1Database, grupoId: string, request: Request): Promise<Response> {
   if (!esIdGrupo(grupoId)) return error(400, 'id de grupo inválido')
   if (!(request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
@@ -223,7 +240,16 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
   const motivo = await validarReferencias(db, grupoId, lote)
   if (motivo) return error(400, motivo)
 
-  const sentencias: D1PreparedStatement[] = []
+  const sentencias: D1PreparedStatement[] = [
+    db
+      .prepare(SQL_GUARDA_IDS)
+      .bind(
+        JSON.stringify(lote.jugadores.map((j) => ({ id: j.id }))),
+        JSON.stringify(lote.partidos.map((p) => ({ id: p.id }))),
+        JSON.stringify(lote.eventos.map((e) => ({ id: e.id, partidoId: e.partidoId }))),
+        grupoId,
+      ),
+  ]
   if (lote.grupo) sentencias.push(db.prepare(SQL_GRUPO).bind(lote.grupo.id, lote.grupo.nombre, lote.grupo.creadoEn))
   if (lote.jugadores.length > 0) {
     const filas = lote.jugadores.map((j) => ({ ...j, invitado: j.invitado ? 1 : 0 }))
@@ -236,6 +262,13 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
   if (lote.eventos.length > 0) sentencias.push(db.prepare(SQL_EVENTOS).bind(JSON.stringify(lote.eventos)))
 
   // db.batch es una transacción: o se escribe todo el lote o nada.
-  if (sentencias.length > 0) await db.batch(sentencias)
+  if (sentencias.length > 1) {
+    try {
+      await db.batch(sentencias)
+    } catch (e) {
+      if (esConflictoDeIds(e)) return error(409, 'un id del lote ya existe en otro grupo o partido')
+      throw e
+    }
+  }
   return json({ ok: true })
 }

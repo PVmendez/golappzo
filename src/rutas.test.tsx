@@ -436,3 +436,50 @@ describe('Hub (US-01)', () => {
     expect(router.state.location.pathname).toBe(`/g/${grupo.id}/jugadores`)
   })
 })
+
+describe('Crear un segundo grupo (US-01)', () => {
+  it('desde el hub con un solo grupo: "Crear otro grupo" muestra la lista y el formulario, y después "/" lista los dos', async () => {
+    const user = userEvent.setup()
+    // Dado que tengo un solo grupo en este celular y estoy en su hub
+    abrir('/')
+    await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
+    await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
+    await user.click(await screen.findByRole('link', { name: 'Listo' }))
+    await esperarHub('Fútbol de los martes')
+    expect(screen.queryByRole('link', { name: 'Cambiar de grupo' })).not.toBeInTheDocument()
+
+    // Cuando toco "Crear otro grupo"
+    await user.click(screen.getByRole('link', { name: 'Crear otro grupo' }))
+
+    // Entonces veo "Tus grupos" con mi grupo y el formulario "Crear otro grupo"
+    expect(await screen.findByRole('heading', { name: 'Tus grupos' })).toBeVisible()
+    expect(accion('Fútbol de los martes')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Crear otro grupo' })).toBeVisible()
+
+    // Y al crear "Fútbol de los jueves" voy a sus Jugadores
+    await user.type(screen.getByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los jueves')
+    await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
+    expect(await screen.findByRole('heading', { name: 'Jugadores' })).toBeVisible()
+    expect(screen.getByText('Fútbol de los jueves')).toBeVisible()
+    cerrarApp()
+
+    // Y al abrir la app en "/" veo los dos en "Tus grupos", el último usado primero
+    abrir('/')
+    expect(await screen.findByRole('heading', { name: 'Tus grupos' })).toBeVisible()
+    const jueves = accion('Fútbol de los jueves')
+    const martes = accion('Fútbol de los martes')
+    expect(jueves.compareDocumentPosition(martes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('con varios grupos el hub ofrece "Cambiar de grupo"', async () => {
+    await subirALaNube({ id: ID_MARTES, nombre: 'Fútbol de los martes', creadoEn: 1 }, ['Juan'])
+    await subirALaNube({ id: ID_JUEVES, nombre: 'Jueves con los del laburo', creadoEn: 2 }, ['Pedro'])
+    abrir(`/g/${ID_MARTES}`)
+    await esperarHub('Fútbol de los martes')
+    cerrarApp()
+    abrir(`/g/${ID_JUEVES}`)
+    await esperarHub('Jueves con los del laburo')
+    expect(await screen.findByRole('link', { name: 'Cambiar de grupo' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Crear otro grupo' })).not.toBeInTheDocument()
+  })
+})

@@ -1,7 +1,17 @@
 // Validación estricta de un LoteSync. La usa el Worker antes de escribir en D1 y sirve
 // de referencia de límites para la UI (largo máximo de nombres, etc.).
 import { PATRON_ID_GRUPO } from './ids'
-import type { Equipo, Evento, Grupo, Jugador, LoteSync, Partido, PartidoJugador, TipoEvento } from './tipos'
+import type {
+  Equipo,
+  Evento,
+  Grupo,
+  Jugador,
+  LoteSync,
+  Partido,
+  PartidoJugador,
+  RespuestaGrupo,
+  TipoEvento,
+} from './tipos'
 
 export const LIMITES = {
   nombreGrupo: 40,
@@ -79,10 +89,10 @@ function nombre(o: Obj, k: string, max: number, donde: string): string {
   return limpio
 }
 
-function arreglo(o: Obj, k: string): unknown[] {
+function arreglo(o: Obj, k: string, maximo: number = LIMITES.itemsPorArreglo): unknown[] {
   const v = o[k]
   if (!Array.isArray(v)) falla('lote', `${k} debe ser un arreglo`)
-  if (v.length > LIMITES.itemsPorArreglo) falla('lote', `${k} tiene más de ${LIMITES.itemsPorArreglo} elementos`)
+  if (v.length > maximo) falla('lote', `${k} tiene más de ${maximo} elementos`)
   return v
 }
 
@@ -169,12 +179,28 @@ export function parsearLote(valor: unknown, grupoId: string): LoteSync {
   if (!esIdGrupo(grupoId)) falla('url', 'id de grupo inválido')
   if (!esObjeto(valor)) falla('lote', 'debe ser un objeto')
   soloClaves(valor, ['grupo', 'jugadores', 'partidos', 'partidoJugadores', 'eventos'], 'lote')
-  const lote: LoteSync = {
-    jugadores: arreglo(valor, 'jugadores').map((j, i) => parsearJugador(j, i, grupoId)),
-    partidos: arreglo(valor, 'partidos').map((p, i) => parsearPartido(p, i, grupoId)),
-    partidoJugadores: arreglo(valor, 'partidoJugadores').map(parsearPartidoJugador),
-    eventos: arreglo(valor, 'eventos').map(parsearEvento),
-  }
+  const lote = parsearArreglos(valor, grupoId, LIMITES.itemsPorArreglo)
   if (valor.grupo !== undefined) lote.grupo = parsearGrupo(valor.grupo, grupoId)
   return lote
+}
+
+function parsearArreglos(valor: Obj, grupoId: string, maximo: number): LoteSync {
+  return {
+    jugadores: arreglo(valor, 'jugadores', maximo).map((j, i) => parsearJugador(j, i, grupoId)),
+    partidos: arreglo(valor, 'partidos', maximo).map((p, i) => parsearPartido(p, i, grupoId)),
+    partidoJugadores: arreglo(valor, 'partidoJugadores', maximo).map(parsearPartidoJugador),
+    eventos: arreglo(valor, 'eventos', maximo).map(parsearEvento),
+  }
+}
+
+/**
+ * Valida la respuesta de GET /api/grupos/:grupoId en el cliente: misma forma y tipos que un
+ * lote, pero sin tope de elementos por arreglo (el historial de un grupo crece sin límite)
+ * y tolerando claves de más en la raíz (p. ej. agregados que sume una versión nueva).
+ */
+export function parsearRespuestaGrupo(valor: unknown, grupoId: string): RespuestaGrupo {
+  if (!esIdGrupo(grupoId)) falla('url', 'id de grupo inválido')
+  if (!esObjeto(valor)) falla('respuesta', 'debe ser un objeto')
+  const grupo = parsearGrupo(valor.grupo, grupoId)
+  return { grupo, ...parsearArreglos(valor, grupoId, Number.POSITIVE_INFINITY) }
 }

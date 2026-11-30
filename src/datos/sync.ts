@@ -9,7 +9,7 @@ import type {
   PartidoJugador,
   RespuestaGrupo,
 } from '../../shared/tipos'
-import { parsearLote } from '../../shared/validacion'
+import { parsearRespuestaGrupo } from '../../shared/validacion'
 import { db, SEPARADOR_CLAVE, type EntidadPendiente, type Pendiente } from './db'
 import { marcarRed } from './red'
 
@@ -19,7 +19,7 @@ export interface OpcionesRed {
 }
 
 export type ResultadoSync =
-  | { ok: true; enviados: number }
+  | { ok: true; enviados: number; rechazados: number }
   | { ok: false; motivo: 'sin-red' | 'rechazado' | 'error'; status?: number }
 
 export type ResultadoDescarga = 'ok' | 'no-existe' | 'sin-red' | 'error'
@@ -88,12 +88,14 @@ async function armarLote(grupoId: Id, pendientes: Pendiente[]): Promise<LoteSync
   })
 }
 
-async function sincronizarAhora(grupoId: Id, opciones: OpcionesRed): Promise<ResultadoSync> {
-  const pendientes = await db.pendientes.where('grupoId').equals(grupoId).limit(MAX_PENDIENTES_POR_LOTE).toArray()
-  if (pendientes.length === 0) return { ok: true, enviados: 0 }
-  const lote = await armarLote(grupoId, pendientes)
-  const hacerFetch = opciones.fetch ?? globalThis.fetch
+type ResultadoEnvio =
+  | { tipo: 'ok' }
+  | { tipo: 'rechazado'; status: number; motivo: string }
+  | { tipo: 'sin-red' }
+  | { tipo: 'error'; status?: number }
 
+async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof fetch): Promise<ResultadoEnvio> {
+  const lote = await armarLote(grupoId, pendientes)
   let respuesta: Response
   try {
     respuesta = await hacerFetch(`${urlGrupo(grupoId)}/sync`, {
@@ -103,26 +105,84 @@ async function sincronizarAhora(grupoId: Id, opciones: OpcionesRed): Promise<Res
     })
   } catch {
     marcarRed(false)
-    return { ok: false, motivo: 'sin-red' }
+    return { tipo: 'sin-red' }
   }
   marcarRed(true)
-  if (!respuesta.ok) {
-    return { ok: false, motivo: respuesta.status >= 500 ? 'error' : 'rechazado', status: respuesta.status }
+  if (respuesta.ok) return { tipo: 'ok' }
+  if (respuesta.status >= 400 && respuesta.status < 500) {
+    const cuerpo = (await respuesta.json().catch(() => null)) as { error?: unknown } | null
+    const motivo = typeof cuerpo?.error === 'string' ? cuerpo.error : `HTTP ${respuesta.status}`
+    return { tipo: 'rechazado', status: respuesta.status, motivo }
   }
-  // Solo se borra lo que viajó: lo escrito mientras tanto queda para la próxima.
-  await db.pendientes.bulkDelete(pendientes.map((p) => p.seq!))
-  return { ok: true, enviados: pendientes.length }
+  return { tipo: 'error', status: respuesta.status }
+}
+
+interface Avance {
+  enviados: number
+  rechazados: number
+}
+
+/**
+ * Manda los pendientes; si la nube rechaza el lote (4xx), lo parte en mitades hasta aislar
+ * al culpable, que pasa a `rechazados`. Las mitades van en orden de `seq`, así los padres
+ * (grupo, partido) llegan antes que los hijos. Corta ante falta de red o error 5xx.
+ */
+async function enviarAislando(
+  grupoId: Id,
+  pendientes: Pendiente[],
+  hacerFetch: typeof fetch,
+  avance: Avance,
+): Promise<ResultadoSync | null> {
+  const r = await enviar(grupoId, pendientes, hacerFetch)
+  if (r.tipo === 'ok') {
+    // Solo se borra lo que viajó: lo escrito mientras tanto queda para la próxima.
+    await db.pendientes.bulkDelete(pendientes.map((p) => p.seq!))
+    avance.enviados += pendientes.length
+    return null
+  }
+  if (r.tipo === 'sin-red') return { ok: false, motivo: 'sin-red' }
+  if (r.tipo === 'error') return { ok: false, motivo: 'error', status: r.status }
+  if (pendientes.length === 1) {
+    const [p] = pendientes
+    await db.transaction('rw', db.pendientes, db.rechazados, async () => {
+      await db.rechazados.put({ ...p, status: r.status, motivo: r.motivo, rechazadoEn: Date.now() })
+      await db.pendientes.delete(p.seq!)
+    })
+    avance.rechazados += 1
+    return null
+  }
+  const mitad = Math.ceil(pendientes.length / 2)
+  return (
+    (await enviarAislando(grupoId, pendientes.slice(0, mitad), hacerFetch, avance)) ??
+    (await enviarAislando(grupoId, pendientes.slice(mitad), hacerFetch, avance))
+  )
+}
+
+async function sincronizarAhora(grupoId: Id, opciones: OpcionesRed): Promise<ResultadoSync> {
+  const pendientes = (
+    await db.pendientes.where('grupoId').equals(grupoId).limit(MAX_PENDIENTES_POR_LOTE).toArray()
+  ).sort((a, b) => a.seq! - b.seq!)
+  if (pendientes.length === 0) return { ok: true, enviados: 0, rechazados: 0 }
+  const avance: Avance = { enviados: 0, rechazados: 0 }
+  const corte = await enviarAislando(grupoId, pendientes, opciones.fetch ?? globalThis.fetch, avance)
+  return corte ?? { ok: true, ...avance }
+}
+
+/** Cantidad de pendientes del grupo que la nube rechazó y quedaron apartados. */
+export async function contarRechazados(grupoId: Id): Promise<number> {
+  return db.rechazados.where('grupoId').equals(grupoId).count()
 }
 
 const enCurso = new Map<Id, Promise<ResultadoSync>>()
 
 /**
- * Sube a la nube hasta MAX_PENDIENTES_POR_LOTE pendientes del grupo en un POST. Nunca tira:
- * devuelve { ok: false, motivo } si no hay red o la nube responde error, y la cola queda
- * igual. Llamadas simultáneas para el mismo grupo se encadenan (no viaja el lote dos veces).
+ * Sube a la nube hasta MAX_PENDIENTES_POR_LOTE pendientes del grupo (un POST si todo va bien).
+ * Nunca tira: devuelve { ok: false, motivo } si no hay red o la nube responde 5xx, y la cola
+ * queda igual. Si la nube rechaza (4xx), aísla al culpable, lo pasa a `rechazados` y sube
+ * el resto: { ok: true, enviados, rechazados }. Llamadas simultáneas para el mismo grupo se encadenan (no viaja el lote dos veces).
  */
 export function sincronizar(grupoId: Id, opciones: OpcionesRed = {}): Promise<ResultadoSync> {
-  const anterior = enCurso.get(grupoId) ?? Promise.resolve<ResultadoSync>({ ok: true, enviados: 0 })
+  const anterior = enCurso.get(grupoId) ?? Promise.resolve<ResultadoSync>({ ok: true, enviados: 0, rechazados: 0 })
   const esta = anterior
     .catch(() => undefined)
     .then(() => sincronizarAhora(grupoId, opciones))
@@ -154,11 +214,7 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
 
   let datos: RespuestaGrupo
   try {
-    const crudo = (await respuesta.json()) as Record<string, unknown>
-    const { grupo, jugadores, partidos, partidoJugadores, eventos } = crudo
-    const lote = parsearLote({ grupo, jugadores, partidos, partidoJugadores, eventos }, grupoId)
-    if (!lote.grupo) return 'error'
-    datos = { ...lote, grupo: lote.grupo }
+    datos = parsearRespuestaGrupo(await respuesta.json(), grupoId)
   } catch {
     return 'error'
   }

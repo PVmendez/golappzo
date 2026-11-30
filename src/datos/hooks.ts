@@ -2,7 +2,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Grupo, Id, Jugador } from '../../shared/tipos'
-import { iniciarSincronizacion, type OpcionesSincronizacion } from './sincronizacion'
+import { iniciarSincronizacion, iniciarSincronizacionGlobal, type OpcionesSincronizacion } from './sincronizacion'
 import { db } from './db'
 import { ordenarJugadores } from './grupos'
 import { listarMisGrupos, registrarGrupo, suscribirMisGrupos, type MiGrupo } from './misGrupos'
@@ -64,6 +64,22 @@ export function useSincronizacion(grupoId: Id | undefined, opciones: OpcionesSin
     if (!grupoId) return
     return iniciarSincronizacion(grupoId, { intervaloMs, fetch })
   }, [grupoId, intervaloMs, fetch])
+}
+
+/**
+ * Sube los pendientes de todos los grupos del celular mientras la app está abierta.
+ * Montarlo una sola vez en la raíz (App).
+ */
+export function useSincronizacionGlobal(opciones: OpcionesSincronizacion = {}): void {
+  const { intervaloMs, fetch } = opciones
+  useEffect(() => iniciarSincronizacionGlobal({ intervaloMs, fetch }), [intervaloMs, fetch])
+}
+
+/** Cantidad de pendientes del grupo que la nube rechazó y quedaron apartados (0 mientras carga). */
+export function useRechazados(grupoId: Id | undefined): number {
+  return (
+    useLiveQuery(async () => (grupoId ? db.rechazados.where('grupoId').equals(grupoId).count() : 0), [grupoId]) ?? 0
+  )
 }
 
 export type EstadoCarga = 'cargando' | 'listo' | 'no-existe' | 'sin-red'

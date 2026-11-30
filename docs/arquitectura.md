@@ -36,13 +36,18 @@ Una fila por cambio: `{ seq, grupoId, entidad, clave, creadoEn }`, con `entidad`
 `'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento'` y `clave` = id de la entidad
 (claves compuestas unidas con `|`, p. ej. `partidoId|jugadorId`). Al sincronizar se manda el
 estado **actual** de cada entidad pendiente (hasta 500 por POST, siempre con el grupo) y, si
-la respuesta es OK, se borran solo los `seq` que viajaron. Para sumar una entidad nueva
+la respuesta es OK, se borran solo los `seq` que viajaron. Si responde 4xx, el lote se parte
+en mitades (en orden de `seq`) hasta aislar al culpable, que pasa a la tabla `rechazados`
+(con `status` y `motivo`; el dato sigue en su tabla) para que no trabe al resto. Un 5xx o
+la falta de red no aparta nada. Al arrancar, la app sincroniza todos los grupos con
+pendientes (`iniciarSincronizacionGlobal`), no solo el abierto. Para sumar una entidad nueva
 (p. ej. `puntuacion`): agregarla a `EntidadPendiente` en `src/datos/db.ts`, a `armarLote` en
 `src/datos/sync.ts` y al `LoteSync`.
 
 Índices Dexie: `jugadores` por `grupoId`; `partidos` por `grupoId` y `[grupoId+empezadoEn]`;
 `partidoJugadores` con clave `[partidoId+jugadorId]` e índices `partidoId`, `jugadorId`;
-`eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` por `grupoId`.
+`eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` y `rechazados` (versión 2)
+por `grupoId`.
 
 ## Eventos del partido
 
@@ -83,7 +88,12 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   caracteres, ids, rangos; ver `shared/validacion.ts`), algo pertenece a otro grupo, el
   grupo no existe y no viene en el lote, un partido o jugador referenciado no es del grupo,
   o un `eventoRef` no es un evento del mismo partido. Escribe todo en un solo `db.batch()`
-  (una sentencia `INSERT ... SELECT FROM json_each(?)` por tabla, idempotente).
+  (una sentencia `INSERT ... SELECT FROM json_each(?)` por tabla, idempotente). La primera
+  sentencia del batch vuelve a verificar, dentro de la transacción, que ningún id del lote
+  esté ocupado en otro grupo/partido; si otro pedido lo ocupó después de validar, se revierte
+  todo y responde 409.
+- El cliente valida el GET con `parsearRespuestaGrupo` (mismos tipos, sin tope de elementos:
+  el historial crece sin límite).
 
 ## Puesta en marcha en Cloudflare (una vez, con OK de Pablo)
 

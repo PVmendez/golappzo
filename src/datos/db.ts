@@ -20,6 +20,16 @@ export interface Pendiente {
   creadoEn: number
 }
 
+/**
+ * Pendiente que la nube rechazó (4xx) aun aislado de a uno. Se aparta de la cola para que no
+ * trabe al resto; el dato sigue en su tabla de IndexedDB. Sirve para diagnosticar.
+ */
+export interface Rechazado extends Pendiente {
+  status: number
+  motivo: string
+  rechazadoEn: number
+}
+
 export const SEPARADOR_CLAVE = '|'
 
 export function claveCompuesta(...partes: string[]): string {
@@ -33,6 +43,7 @@ export class BaseGolappzo extends Dexie {
   partidoJugadores!: Table<PartidoJugador, [Id, Id]>
   eventos!: EntityTable<Evento, 'id'>
   pendientes!: EntityTable<Pendiente, 'seq'>
+  rechazados!: EntityTable<Rechazado, 'seq'>
 
   constructor() {
     super('golappzo')
@@ -45,6 +56,7 @@ export class BaseGolappzo extends Dexie {
       eventos: 'id, partidoId, [partidoId+creadoEn]',
       pendientes: '++seq, grupoId',
     })
+    this.version(2).stores({ rechazados: 'seq, grupoId' })
   }
 }
 

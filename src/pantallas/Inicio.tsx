@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { crearGrupo } from '../datos/grupos'
 import { listarMisGrupos } from '../datos/misGrupos'
 import { FormularioGrupo } from '../componentes/FormularioGrupo'
@@ -10,8 +10,12 @@ export function Inicio() {
   const navigate = useNavigate()
   // Se lee una sola vez al montar: si acabo de crear un grupo no quiero que me redirija.
   const [misGrupos] = useState(() => listarMisGrupos())
+  // `/?nuevo` viene del hub ("Crear otro grupo" / "Cambiar de grupo"): nunca redirige.
+  const [busqueda] = useSearchParams()
+  const nuevo = busqueda.has('nuevo')
+  const mostrarLista = misGrupos.length > 1 || (nuevo && misGrupos.length > 0)
 
-  if (misGrupos.length === 1) return <Navigate to={`/g/${misGrupos[0].id}`} replace />
+  if (misGrupos.length === 1 && !nuevo) return <Navigate to={`/g/${misGrupos[0].id}`} replace />
 
   async function crear(nombre: string) {
     const grupo = await crearGrupo(nombre)
@@ -27,7 +31,7 @@ export function Inicio() {
         <p className="text-lg opacity-80">Marcador de fútbol 5 y 7. Cada uno toca su nombre cuando hace un gol.</p>
       </header>
 
-      {misGrupos.length > 1 && (
+      {mostrarLista && (
         <section aria-labelledby="tus-grupos" className="flex flex-col gap-3">
           <h2 id="tus-grupos" className="text-2xl font-black">
             Tus grupos
@@ -44,7 +48,7 @@ export function Inicio() {
         </section>
       )}
 
-      <FormularioGrupo titulo={misGrupos.length > 1 ? 'Crear otro grupo' : undefined} onCrear={crear} />
+      <FormularioGrupo titulo={mostrarLista ? 'Crear otro grupo' : undefined} onCrear={crear} />
     </main>
   )
 }

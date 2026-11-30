@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useMisGrupos } from '../datos/hooks'
 import { BarraSuperior } from '../componentes/BarraSuperior'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
 import { compartirLink, datosCompartirGrupo, type ResultadoCompartir } from '../logica/compartir'
@@ -8,6 +9,7 @@ import { useGrupoCargado } from './CargaGrupo'
 /** Hub del grupo `/g/:grupoId` (US-01). Es el link que se comparte. */
 export function Hub() {
   const grupo = useGrupoCargado()
+  const misGrupos = useMisGrupos()
   const [resultado, setResultado] = useState<ResultadoCompartir | null>(null)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -49,6 +51,14 @@ export function Hub() {
             </p>
           )}
         </div>
+        <footer className="mt-auto flex justify-center pt-4">
+          <Link
+            to="/?nuevo"
+            className="flex min-h-12 items-center px-4 text-lg underline underline-offset-4 opacity-80 active:opacity-100"
+          >
+            {misGrupos.length > 1 ? 'Cambiar de grupo' : 'Crear otro grupo'}
+          </Link>
+        </footer>
       </main>
     </div>
   )
