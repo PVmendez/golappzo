@@ -9,3 +9,35 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - Puntuación con estrellas (US-11): cada uno desde su celular, después del partido.
 
 ## Tomadas durante el desarrollo
+- [Global] Rutas SPA: `/`, `/g/:grupoId` (link del grupo y hub), `/jugadores`, `/armar`, `/partido/:id`, `/partido/:id/resumen`, `/estadisticas`, `/puntuar/:partidoId`. Un link corto y una pantalla por tarea.
+- [Global] La app recuerda en el celular los grupos abiertos; con uno solo, al abrirla entra directo a su hub. Menos toques para el organizador.
+- [Global] Un solo partido en curso por grupo: mientras haya uno, "Armar partido" se reemplaza por "Volver al partido"/"Ver partido". Evita partidos duplicados.
+- [Global] Si el celular que marca tiene un partido en curso, al abrir la app va directo al Juego. Retomar sin buscar nada.
+- [Global] Otros celulares ven el partido en modo "solo mirar" (refresco cada 15 s). Tienen "Tomar el marcador" con confirmación por si el celular que marca se queda sin batería. Es traspaso, no marcado simultáneo; los eventos con id propio no se pisan.
+- [Global] Indicador de sincronización solo cuando hay pendientes ("Sin señal · N sin subir"). Tranquiliza sin ensuciar la pantalla.
+- [Global] Pantalla en vertical fija. El celular va en trípode y el diseño de dos columnas lo asume.
+- [US-01] No se permiten dos jugadores con el mismo nombre en un grupo (sin distinguir mayúsculas, acentos ni espacios); se pide otro apodo. Dos botones iguales en el Juego llevan a goles mal cargados.
+- [US-01] El grupo y los jugadores no se renombran ni se borran en el MVP. Está en R2 (editar/fusionar) y el modelo solo agrega datos.
+- [US-01] "Compartir link" usa el menú de compartir del celular y, si no hay, copia el link. Es lo más rápido para pasarlo a WhatsApp.
+- [US-03] Presente y equipo en la misma lista: casilla de presente y botones A/B; para empezar todos los presentes deben tener equipo y cada equipo al menos uno. Un solo paso de armado.
+- [US-03] Formato e intervalo de arquero arrancan con los del último partido del grupo (o Fútbol 5 y 6 min). El armado tarda menos.
+- [US-03] Intervalo de arquero configurable de 1 a 30 min; la duración queda fija en 60 min. Es lo que pidió Pablo y evita una opción más.
+- [US-03] El formato es informativo: no se avisa si la cantidad de presentes no coincide con 10/14, solo si los equipos son desparejos (como dice el Gherkin).
+- [US-02] El invitado nuevo aparece primero en la lista, presente y sin equipo; los invitados de partidos anteriores aparecen al final como "Invitados anteriores".
+- [US-04] Equipo A verde y Equipo B ámbar (los colores ya definidos en el tema), botones en orden alfabético con el contador de goles del partido.
+- [US-04] Si un equipo tiene más de 5 jugadores, sus botones se reparten en dos subcolumnas. Así en F7 se respeta el mínimo de 1/7 del alto sin scroll.
+- [US-04] Confirmación de gol: destello del botón, "+1" y vibración de 100 ms; sin sonido. Se ve de lejos y no molesta.
+- [US-05] El botón dice "Deshacer gol de <nombre>" y muestra "Gol de <nombre> anulado". Compensa la falta de confirmación mostrando qué se anula.
+- [US-05] Se puede deshacer varias veces seguidas, del último gol hacia atrás; no hay rehacer.
+- [US-06] El cronómetro es cuenta regresiva ("Faltan MM:SS"), no se pausa, y al llegar a 0 muestra "¡Tiempo!" con alerta pero no cierra el partido. En la cancha importa cuánto falta; cerrar es decisión del grupo.
+- [US-06] Si no hay Wake Lock, aviso único: "Tu celular puede apagar la pantalla. Subí el tiempo de bloqueo."
+- [US-09] El panel de asistencia reemplaza los botones de jugadores (el marcador y "Deshacer" siguen visibles) y no aparece si el goleador es el único de su equipo.
+- [US-10] Si un cambio de arquero cae en el minuto 60 solo suena "¡Tiempo!". Si tocó un cambio con la app cerrada, se muestra al volver solo si fue hace menos de 60 s. El cartel dura 10 s y no tapa los botones.
+- [US-07] Resumen del partido en pantalla propia con estado "Guardado en este celular…"/"Guardado en la nube". Un partido terminado no se edita ni se descarta en el MVP (R2).
+- [US-11] "Soy X" solo ofrece a los que jugaron ese partido; se puede cambiar con "Cambiar". No se verifica la identidad (sin cuentas, se confía en el grupo).
+- [US-11] Cada estrella se guarda al tocarla (sin botón "Enviar"); se puede cambiar pero no borrar. Puntúa a los dos equipos.
+- [US-11] El plazo de 24 h se cuenta desde `terminadoEn` y el servidor rechaza puntuaciones con `actualizado_en` posterior; gana la más reciente.
+- [US-11] Anonimato: la API no devuelve quién puntuó a quién, solo cantidad y suma por jugador.
+- [US-11] El aviso "Puntuá a tus compañeros" aparece en el hub mientras el último partido terminó hace menos de 24 h.
+- [US-08] Tabla con PJ, G, A, Prom., ★; solo jugadores con al menos un partido terminado; desempate por asistencias, luego promedio, luego nombre. Solo cuentan partidos terminados.
+- [US-08] Promedio de estrellas = promedio de todas las puntuaciones recibidas en todos los partidos; "—" si no tiene.

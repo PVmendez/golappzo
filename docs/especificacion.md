@@ -1,0 +1,698 @@
+# Especificación del MVP
+
+Especificación funcional de US-01..US-11 para desarrollar sin preguntar. Fuente:
+`docs/producto.md`, issues con label `historia`, `docs/arquitectura.md`. Las decisiones que
+no estaban en esas fuentes están en `docs/decisiones.md`. Textos entre comillas: textos
+exactos de la UI.
+
+## 0. Global
+
+### 0.1 Rutas (SPA, React Router)
+
+| Ruta | Pantalla | Historias |
+|---|---|---|
+| `/` | Inicio (crear grupo / mis grupos) | US-01 |
+| `/g/:grupoId` | Grupo (hub). Es el **link del grupo** que se comparte | US-01, US-07, US-11 |
+| `/g/:grupoId/jugadores` | Jugadores | US-01 |
+| `/g/:grupoId/armar` | Armado del partido | US-03, US-02 |
+| `/g/:grupoId/partido/:partidoId` | Juego (marcar o solo mirar) | US-04, 05, 06, 09, 10, 07 |
+| `/g/:grupoId/partido/:partidoId/resumen` | Resumen de un partido terminado | US-07, US-08 |
+| `/g/:grupoId/estadisticas` | Estadísticas (tabla + historial) | US-08 |
+| `/g/:grupoId/puntuar/:partidoId` | Puntuar compañeros | US-11 |
+
+- Cualquier otra ruta redirige a `/`.
+- El worker sirve `index.html` para toda ruta que no sea `/api/*` ni un asset (fallback SPA).
+- Orientación vertical (`"orientation": "portrait"` en el manifest).
+- Todas las pantallas salvo Juego tienen arriba una barra con "‹ Volver" (al hub; en el hub
+  no hay) y el nombre del grupo.
+
+### 0.2 Estado local del celular (no se sincroniza)
+
+`localStorage`, envuelto en try/catch:
+- `golappzo:grupos`: ids de grupos abiertos en este celular, con nombre y fecha de último uso.
+- `golappzo:marcador:<partidoId>` = `1`: este celular es el que marca ese partido.
+- `golappzo:soy:<grupoId>` = `jugadorId`: quién es el dueño de este celular (US-11).
+
+### 0.3 Cargar un grupo
+
+Al entrar a cualquier `/g/:grupoId/...`:
+1. Se agrega el grupo a `golappzo:grupos`.
+2. Se muestra lo que haya en IndexedDB y, si hay señal, se hace `GET /api/grupos/:grupoId`
+   y se mezcla en IndexedDB (idempotente por id; `terminadoEn` no nulo gana sobre nulo).
+3. Si el grupo no está en IndexedDB y el GET falla por red: pantalla "No pudimos cargar el
+   grupo. Revisá la señal y probá de nuevo." con botón "Reintentar".
+4. Si el GET da 404 y no está local: "Este grupo no existe. Revisá el link." con botón
+   "Ir al inicio".
+
+### 0.4 Sincronización y estado de conexión
+
+- Toda escritura va a IndexedDB + cola `pendientes` y se manda con `POST /sync` al abrir,
+  al volver `online`, después de cada escritura si hay señal y cada 10 s en la pantalla de
+  Juego.
+- Indicador en la barra superior de todas las pantallas (en Juego, chico en una esquina):
+  sin señal y con pendientes → "Sin señal · N sin subir"; con señal y pendientes →
+  "Subiendo…"; sin pendientes → nada.
+
+### 0.5 Retomar un partido en curso
+
+Un partido está **en curso** si `terminadoEn` es nulo. Hay a lo sumo uno por grupo
+(US-03 no deja armar otro).
+- Al abrir la app (`/` o `/g/:grupoId`), si hay un partido en curso y este celular tiene
+  `golappzo:marcador:<partidoId>`, se va **directo** a `/g/:grupoId/partido/:partidoId`.
+- La pantalla de Juego se reconstruye entera desde IndexedDB: marcador y contadores desde
+  los eventos, cronómetro desde `empezadoEn` (no se pausa nunca), intervalo de arquero desde
+  `cambioArqueroMin`. Se vuelve a pedir Wake Lock.
+- Lo que no se recupera: un panel de asistencia abierto al cerrar (el gol queda sin
+  asistencia) y las alertas de arquero que pasaron con la app cerrada (ver US-10).
+
+### 0.6 Dos celulares en el mismo grupo
+
+MVP: **un solo celular marca; los demás miran.**
+- Marca el celular que tocó "Empezar partido" (guarda `golappzo:marcador:<id>`).
+- Otro celular que abre el grupo ve en el hub el aviso del partido en curso con "Ver
+  partido". La pantalla de Juego se abre en **modo solo mirar**: marcador, cronómetro y
+  botones de jugadores con sus goles, pero los botones no responden, no hay "Deshacer" ni
+  "Terminar partido", y arriba dice "Solo mirar · Lo marca otro celular". Se refresca con
+  `GET` cada 15 s y muestra "Actualizado hace N s".
+- Botón "Tomar el marcador" (abajo, chico) → diálogo "Usalo solo si el otro celular ya no
+  puede marcar (se quedó sin batería, se fue). ¿Marcar desde este celular?" con "Tomar el
+  marcador" / "Cancelar". Confirmado: este celular pasa a marcar. No se avisa al otro.
+- Si llega por GET que el partido terminó, cualquier celular en Juego pasa al Resumen.
+- Como los eventos solo se agregan y tienen id propio, si dos celulares marcan a la vez no
+  se rompe nada: se suman los eventos de ambos.
+
+### 0.7 Estilo común
+
+- Fondo `--color-cancha`, texto `--color-tiza`. Equipo A = `--color-equipo-a` (verde),
+  Equipo B = `--color-equipo-b` (ámbar). Siempre se nombran "Equipo A" y "Equipo B".
+- Botones táctiles de al menos 48 px fuera de Juego; en Juego, ver US-04.
+- Números con coma decimal ("0,8"). Fechas en formato corto rioplatense: "mar 1/12 · 20:05".
+- Nombres: se recortan espacios; jugador hasta 24 caracteres, grupo hasta 40.
+
+---
+
+## US-01 (#1) Tener al grupo cargado una sola vez
+
+### Pantallas
+**Inicio `/`**
+- Sin grupos en este celular: título "GolAPPzo", texto "Marcador de fútbol 5 y 7. Cada uno
+  toca su nombre cuando hace un gol.", campo "Nombre del grupo" (placeholder "Ej: Fútbol de
+  los martes"), botón "Crear grupo" (deshabilitado con el campo vacío).
+- Con un solo grupo: redirige a `/g/:grupoId` (o al Juego, ver 0.5).
+- Con varios: "Tus grupos" (lista por último uso, tocar abre el hub) y abajo el mismo
+  formulario con título "Crear otro grupo".
+
+**Grupo (hub) `/g/:grupoId`**
+- Título: nombre del grupo.
+- Avisos arriba (si aplican): partido en curso (US-03/0.6), puntuar (US-11).
+- Botones grandes en columna: "Armar partido", "Estadísticas", "Jugadores", "Compartir link".
+- "Compartir link": Web Share API con texto "Sumate al grupo <nombre> en GolAPPzo" y la URL
+  `<origen>/g/<grupoId>`; si no hay Web Share, copia al portapapeles y muestra "Link
+  copiado".
+
+**Jugadores `/g/:grupoId/jugadores`**
+- Título "Jugadores" y contador "12 jugadores".
+- Campo "Nombre o apodo" + botón "Agregar". Enter también agrega; el campo se vacía y
+  conserva el foco para cargar el siguiente.
+- Lista alfabética de habituales. Debajo, si hay, sección "Invitados" con los jugadores
+  `invitado = true` (solo lectura).
+- Si el nombre ya existe en el grupo (comparando sin mayúsculas, acentos ni espacios de
+  más): no se agrega y se muestra "Ya hay un jugador llamado Juan. Agregalo con otro apodo."
+- Botón "Listo" al pie → hub.
+
+### Flujo
+1. Inicio → escribe nombre → "Crear grupo" → se crea el grupo y se navega a
+   `/g/:grupoId/jugadores`.
+2. Agrega nombres uno tras otro → "Listo" → hub → "Compartir link".
+3. Otro celular abre el link → 0.3 → ve el hub y en "Jugadores" los mismos nombres.
+
+### Datos
+- Escribe `Grupo { id (22 base62 aleatorio), nombre, creadoEn }` y
+  `Jugador { id, grupoId, nombre, invitado: false, creadoEn }` → IndexedDB + `pendientes`.
+- Lee jugadores del grupo desde IndexedDB; el GET de 0.3 trae los de la nube.
+
+### Criterios de aceptación
+```gherkin
+Escenario: el organizador carga su grupo por primera vez
+  Dado que abro la app por primera vez y no tengo cuenta creada
+  Cuando creo el grupo "Fútbol de los martes" y agrego 12 nombres
+  Entonces el grupo queda guardado en la nube con los 12 jugadores
+  Y cualquiera que abra el link del grupo desde otro celular los ve sin volver a cargarlos
+
+Escenario: crear el grupo sin señal
+  Dado que no tengo internet
+  Cuando creo el grupo y agrego 3 jugadores
+  Entonces los veo en la lista y se suben a la nube cuando vuelve la señal
+
+Escenario: nombre repetido
+  Dado que el grupo tiene a "Juan"
+  Cuando intento agregar " juan "
+  Entonces no se agrega y veo "Ya hay un jugador llamado Juan. Agregalo con otro apodo."
+
+Escenario: link de un grupo inexistente
+  Cuando abro "/g/noexiste" con señal
+  Entonces veo "Este grupo no existe. Revisá el link."
+
+Escenario: reabrir la app
+  Dado que ya creé un grupo en este celular
+  Cuando abro la app en "/"
+  Entonces entro directo al hub de mi grupo
+```
+
+### Fuera de alcance
+Editar, renombrar, borrar o fusionar jugadores (R2); renombrar el grupo; cuentas; foto o
+emoji por jugador (R2).
+
+---
+
+## US-03 (#3) Armar los dos equipos de hoy
+
+### Pantalla Armado `/g/:grupoId/armar`
+- Título "Armar partido".
+- Selector de formato (dos botones): "Fútbol 5" / "Fútbol 7". Por defecto el formato del
+  último partido del grupo; si no hay, "Fútbol 5". Debajo, texto "10 jugadores" o "14
+  jugadores" (informativo).
+- Fila "Cambio de arquero cada" [−] "6 min" [+]. Rango 1 a 30, por defecto el del último
+  partido del grupo o 6.
+- Resumen fijo arriba de la lista: "Presentes: 10 · Equipo A: 5 · Equipo B: 5".
+- Botón "+ Invitado" (US-02).
+- Lista de jugadores del grupo: habituales en orden alfabético y después "Invitados
+  anteriores" (invitados de otros partidos). Cada fila: casilla de presente + nombre; si
+  está presente, a la derecha dos botones "A" y "B" con el color del equipo (tocar el
+  elegido otra vez lo deja sin equipo). Desmarcar presente le saca el equipo.
+- Botón fijo abajo "Empezar partido". Deshabilitado, con el motivo debajo, si:
+  - no hay al menos un jugador en cada equipo: "Asigná al menos un jugador a cada equipo";
+  - hay presentes sin equipo: "Falta asignar equipo a N presentes" (con 1: "Falta asignar
+    equipo a 1 presente").
+- Si los equipos tienen distinta cantidad, al tocar "Empezar partido" aparece el diálogo
+  "Los equipos tienen distinta cantidad (6 contra 4). ¿Empezar igual?" con "Empezar igual" /
+  "Volver".
+- Si ya hay un partido en curso en el grupo, la ruta redirige al hub (ahí está "Volver al
+  partido" / "Ver partido").
+
+### Hub mientras hay partido en curso
+- Aviso arriba: "Partido en curso · Faltan 23:10 · 3 – 1".
+- El botón "Armar partido" se reemplaza por "Volver al partido" (si este celular marca) o
+  "Ver partido" (si no).
+
+### Flujo
+1. Hub → "Armar partido" → marca presentes y asigna A/B → elige formato e intervalo.
+2. "Empezar partido" (con diálogo si están desparejos) → se crea el partido, este celular
+   queda como marcador, se desbloquea el audio (US-10) y se navega al Juego.
+
+### Datos
+- Lee jugadores del grupo y el último partido (para formato e intervalo por defecto).
+- Escribe `Partido { id, grupoId, formato, duracionMin: 60, cambioArqueroMin, empezadoEn:
+  ahora, terminadoEn: null }` y un `PartidoJugador { partidoId, jugadorId, equipo }` por
+  presente → IndexedDB + `pendientes`. `golappzo:marcador:<partidoId>` = 1.
+
+### Criterios de aceptación
+```gherkin
+Escenario: partido de 5 con 10 presentes
+  Dado que tengo 12 jugadores en el grupo y vinieron 10
+  Cuando marco los 10 presentes, elijo "Fútbol 5" y asigno 5 a cada equipo
+  Entonces puedo tocar "Empezar partido"
+  Y la pantalla de juego muestra los 10 botones agrupados por color de equipo
+
+Escenario: equipos desparejos
+  Dado que asigné 6 jugadores al Equipo A y 4 al B
+  Cuando toco "Empezar partido"
+  Entonces la app me avisa "Los equipos tienen distinta cantidad (6 contra 4). ¿Empezar igual?"
+  Y si toco "Empezar igual" empieza el partido
+
+Escenario: intervalo de arquero configurado
+  Dado que estoy armando el partido
+  Cuando pongo el cambio de arquero en 10 min y empiezo el partido
+  Entonces el partido queda guardado con cambio de arquero cada 10 minutos
+
+Escenario: intervalo por defecto
+  Dado que el grupo no tiene partidos anteriores
+  Cuando abro "Armar partido"
+  Entonces el cambio de arquero dice "6 min" y el formato es "Fútbol 5"
+
+Escenario: falta asignar equipo
+  Dado que marqué 10 presentes y 1 no tiene equipo
+  Entonces "Empezar partido" está deshabilitado y dice "Falta asignar equipo a 1 presente"
+
+Escenario: no se arman dos partidos a la vez
+  Dado que hay un partido en curso en el grupo
+  Cuando abro el hub
+  Entonces no veo "Armar partido" sino "Volver al partido" o "Ver partido"
+```
+
+### Fuera de alcance
+Equipos parejos automáticos o al azar (R2); cambiar a alguien de equipo con el partido
+empezado (R2); duración distinta de 60 min.
+
+---
+
+## US-02 (#2) Sumar a un invitado en segundos
+
+### Pantalla (dentro de Armado)
+- "+ Invitado" abre, sin salir de la pantalla, una fila con campo "Nombre del invitado"
+  (foco automático), botón "Agregar" y "Cancelar".
+- Al agregar: el invitado aparece **primero** en la lista, presente y sin equipo, con la
+  etiqueta "Invitado". Se le asigna A/B como a cualquiera.
+- Nombre repetido: mismo mensaje y regla que US-01.
+- Queda guardado en el grupo; en los próximos armados aparece en "Invitados anteriores".
+
+### Datos
+Escribe `Jugador { invitado: true }` → IndexedDB + `pendientes`.
+
+### Criterios de aceptación
+```gherkin
+Escenario: viene "el primo de Juan"
+  Dado que estoy armando el partido
+  Cuando toco "+ Invitado" y escribo "Primo de Juan"
+  Entonces aparece en la lista de presentes, marcado como invitado, sin salir de la pantalla de armado
+
+Escenario: el invitado vuelve otra semana
+  Dado que "Primo de Juan" jugó un partido anterior
+  Cuando abro "Armar partido"
+  Entonces aparece en "Invitados anteriores" y lo puedo marcar presente
+
+Escenario: invitado sin señal
+  Dado que no tengo internet
+  Cuando agrego un invitado y empiezo el partido
+  Entonces el invitado y sus goles se suben cuando vuelve la señal
+```
+
+### Fuera de alcance
+Convertir un invitado en habitual (R2).
+
+---
+
+## US-04 (#4) Registrar un gol tocando a quien lo hizo
+
+### Pantalla Juego `/g/:grupoId/partido/:partidoId` (modo marcar)
+De arriba a abajo, todo visible sin scroll:
+1. **Barra superior** (≈8% del alto): cronómetro "Faltan 36:19" a la izquierda, "Arquero
+   2:19" en el centro (US-10), "Terminar partido" a la derecha (botón con borde, US-07).
+2. **Marcador** (≈25% del alto): "3 – 1", el número de A en verde y el de B en ámbar,
+   debajo "Equipo A" / "Equipo B" (US-06).
+3. **Botones de jugadores**: dos columnas (izquierda A, derecha B), fondo del color del
+   equipo, texto oscuro. Cada botón: nombre grande y, si hizo goles, "· 2". Orden
+   alfabético. Alto de cada botón ≥ 1/7 del alto de pantalla; si un equipo tiene más de 5
+   jugadores, sus botones se reparten en dos subcolumnas para que entren.
+4. **Barra inferior**: "Deshacer" (US-05).
+
+Al tocar un jugador:
+- El gol se guarda y el marcador y su contador cambian en < 1 s (sin esperar red).
+- Confirmación: el botón destella en blanco ~300 ms, aparece "+1" sobre él y vibra 100 ms
+  (`navigator.vibrate`, si existe).
+- Se abre el panel de asistencia (US-09).
+
+### Datos
+- Escribe `Evento { id, partidoId, tipo: 'gol', jugadorId, eventoRef: null, minutoMs:
+  ahora - empezadoEn, creadoEn: ahora }` → IndexedDB + `pendientes`.
+- Marcador = goles vivos (gol sin `deshacer` que lo refiera) sumados al equipo de su
+  `PartidoJugador`. Función pura.
+
+### Criterios de aceptación
+```gherkin
+Escenario: Juan (Equipo A) mete un gol
+  Dado que el partido está en curso y va 2–1 a favor del Equipo A
+  Y el botón de Juan está en la columna del Equipo A
+  Cuando toco el botón de Juan
+  Entonces en menos de 1 segundo el marcador pasa a 3–1, el contador de Juan muestra un gol más
+  Y hay una confirmación visual y vibración
+
+Escenario: gol sin señal
+  Dado que no hay internet
+  Cuando toco el botón de Juan
+  Entonces el marcador se actualiza igual y el gol se sube cuando vuelve la señal
+
+Escenario: dos goles seguidos
+  Dado que acabo de registrar un gol de Juan
+  Cuando toco "Sin asistencia" y después el botón de Pedro (Equipo B)
+  Entonces el marcador suma uno a cada equipo
+
+Escenario: F7 entra en pantalla
+  Dado un partido de Fútbol 7 con 7 jugadores por equipo en un celular de 640 px de alto
+  Entonces los 14 botones se ven sin scroll y cada uno mide al menos 1/7 del alto
+
+Escenario: modo solo mirar
+  Dado que el partido lo marca otro celular
+  Cuando toco el botón de un jugador
+  Entonces no se registra ningún gol
+```
+
+### Fuera de alcance
+Gol en contra (R2); sonido al hacer gol; editar el minuto de un gol.
+
+---
+
+## US-05 (#5) Corregir un toque equivocado
+
+### Pantalla (barra inferior del Juego)
+- Botón "Deshacer" ancho completo, ≥ 1/10 del alto. Si hay goles vivos dice "Deshacer gol
+  de Pedro" (el último gol vivo); si no hay, "Deshacer" deshabilitado.
+- Un toque anula ese gol **sin confirmación**. Aviso breve (2 s): "Gol de Pedro anulado".
+- Se puede tocar varias veces: cada toque anula el gol vivo anterior.
+- Si el panel de asistencia está abierto, "Deshacer" anula el gol recién hecho y cierra el
+  panel.
+- En modo solo mirar no aparece.
+
+### Datos
+Escribe `Evento { tipo: 'deshacer', jugadorId: null, eventoRef: <id del gol>, minutoMs }`.
+La asistencia de ese gol deja de contar. No se borra nada.
+
+### Criterios de aceptación
+```gherkin
+Escenario: se tocó a Pedro en vez de a Juan
+  Dado que el último gol se registró a nombre de Pedro por error
+  Cuando toco "Deshacer gol de Pedro"
+  Entonces se resta el gol de Pedro y el marcador vuelve al valor anterior, sin pedir confirmación
+
+Escenario: deshacer anula también la asistencia
+  Dado que el último gol fue de Juan con asistencia de Pedro
+  Cuando toco "Deshacer"
+  Entonces Juan pierde el gol y Pedro la asistencia
+
+Escenario: deshacer dos veces
+  Dado que van goles de Juan y después de Pedro
+  Cuando toco "Deshacer" dos veces
+  Entonces se anulan los dos y el marcador vuelve al de antes de ambos
+
+Escenario: nada para deshacer
+  Dado que el partido va 0–0
+  Entonces el botón "Deshacer" está deshabilitado
+```
+
+### Fuera de alcance
+Rehacer; deshacer un gol que no sea el último vivo; deshacer solo la asistencia.
+
+---
+
+## US-06 (#6) Ver el marcador desde la cancha
+
+### Pantalla (Juego)
+- Dígitos del marcador de al menos 20% del alto de pantalla, en negrita, fondo negro;
+  contraste ≥ 7:1.
+- Cronómetro: cuenta regresiva "Faltan MM:SS" desde 60:00, calculada siempre como
+  `duracionMin·60000 − (ahora − empezadoEn)`; dígitos ≥ 5% del alto. Al llegar a cero muestra
+  "¡Tiempo!" y se queda así; el partido sigue abierto hasta "Terminar partido". Al llegar a
+  cero suena y vibra una vez (mismo sonido que US-10) con el texto "¡Tiempo!".
+- Wake Lock: se pide al entrar al Juego (marcar o mirar), se vuelve a pedir en cada
+  `visibilitychange` a visible y se suelta al salir o terminar. Si el navegador no lo
+  soporta o lo rechaza, aviso chico una sola vez: "Tu celular puede apagar la pantalla.
+  Subí el tiempo de bloqueo."
+
+### Criterios de aceptación
+```gherkin
+Escenario: consulta desde el medio de la cancha
+  Dado que el dispositivo está al costado, a mitad de cancha, y el partido está en curso
+  Cuando miro la pantalla desde unos 15 metros
+  Entonces leo el resultado (números grandes, alto contraste) y la pantalla no se apagó durante el partido
+
+Escenario: Wake Lock se recupera
+  Dado que estoy en el Juego y salgo a otra app y vuelvo
+  Entonces se vuelve a pedir el Wake Lock
+
+Escenario: cronómetro tras cerrar la app
+  Dado que empecé el partido a las 20:00 y cerré la app
+  Cuando la vuelvo a abrir a las 20:25
+  Entonces entro directo al Juego y el cronómetro dice "Faltan 35:00"
+
+Escenario: fin del tiempo
+  Cuando se cumplen 60 minutos de juego
+  Entonces el cronómetro muestra "¡Tiempo!", suena una alerta y puedo seguir registrando goles
+```
+
+### Fuera de alcance
+Pausar el cronómetro; modo de bajo consumo y aviso de batería baja.
+
+---
+
+## US-09 (#9) Sumar la asistencia sin frenar
+
+### Panel de asistencia (en el Juego, tras cada gol)
+- Reemplaza el área de botones de jugadores (marcador, cronómetro y "Deshacer" siguen
+  visibles). Título "¿Quién asistió a Juan?".
+- Botones grandes con los compañeros de equipo del goleador (mismo color), y un botón "Sin
+  asistencia" con borde.
+- Barra de cuenta regresiva de 5 s. Al llegar a 0 se cierra solo: gol sin asistencia.
+- Tocar un compañero registra la asistencia y vuelve a los botones de jugadores.
+- Si el goleador es el único de su equipo, no se abre el panel.
+
+### Datos
+Escribe `Evento { tipo: 'asistencia', jugadorId: <asistidor>, eventoRef: <id del gol> }`.
+No sumar asistencia = no se escribe nada.
+
+### Criterios de aceptación
+```gherkin
+Escenario: Pedro asiste a Juan
+  Dado que acabo de tocar el botón de Juan y el gol ya se registró
+  Y aparecen los compañeros de equipo de Juan y un botón "Sin asistencia"
+  Cuando toco a Pedro
+  Entonces Pedro suma una asistencia y la pantalla vuelve al marcador
+
+Escenario: nadie elige asistidor
+  Dado que acabo de registrar un gol
+  Cuando pasan 5 segundos sin tocar nada
+  Entonces el gol queda sin asistencia y la pantalla vuelve al marcador
+
+Escenario: "Sin asistencia"
+  Dado que acabo de registrar un gol
+  Cuando toco "Sin asistencia"
+  Entonces el gol queda sin asistencia y la pantalla vuelve al marcador
+
+Escenario: solo compañeros de equipo
+  Dado que Juan es del Equipo A
+  Cuando se abre el panel de asistencia
+  Entonces no aparece ningún jugador del Equipo B ni el propio Juan
+```
+
+### Fuera de alcance
+Asistencia de un rival; cambiar la asistencia después.
+
+---
+
+## US-10 (#10) Saber cuándo rotar al arquero
+
+### Pantalla (Juego)
+- En la barra superior, "Arquero M:SS": tiempo hasta el próximo cambio, calculado desde
+  `empezadoEn` y `cambioArqueroMin` (no con temporizadores acumulados).
+- Cambios en los minutos N, 2N, 3N… menores que `duracionMin`. Si un cambio cae justo en el
+  minuto 60, no hay alerta de arquero: solo la de "¡Tiempo!" (US-06).
+- Alerta: cartel "Cambio de arquero" en letras grandes sobre el área del marcador
+  (no tapa los botones de jugadores), parpadeando en blanco; sonido de tres pitidos (Web
+  Audio) y vibración `[300, 150, 300]`. Se va solo a los 10 s o al tocarlo.
+- El audio se desbloquea con el toque de "Empezar partido" (y con el primer toque en el
+  Juego al retomar), por la restricción de iOS.
+- Si la app estaba cerrada o en segundo plano cuando tocaba el cambio: al volver se muestra
+  la alerta solo si el cambio fue hace menos de 60 s; si no, se omite.
+- En modo solo mirar se ve el contador pero no suena ni vibra.
+
+### Criterios de aceptación
+```gherkin
+Escenario: alerta por defecto
+  Dado que empezó un partido de 60 minutos sin cambiar el intervalo de arquero (6 min)
+  Cuando se cumplen 6 minutos de juego
+  Entonces suena una alerta y la pantalla muestra "Cambio de arquero"
+  Y se repite cada 6 minutos hasta el final
+
+Escenario: intervalo configurado
+  Dado que al armar el partido configuré el cambio de arquero cada 10 minutos
+  Cuando se cumplen 10 minutos de juego
+  Entonces suena la alerta de cambio de arquero
+
+Escenario: alerta justo al terminar
+  Dado un intervalo de 6 minutos
+  Cuando se cumplen 60 minutos
+  Entonces no aparece "Cambio de arquero", solo "¡Tiempo!"
+
+Escenario: cronómetro calculado desde el inicio
+  Dado que el partido empezó hace 13 minutos y reabro la app
+  Entonces "Arquero" muestra 5:00 y la próxima alerta suena al minuto 18
+```
+
+### Fuera de alcance
+Elegir quién es el arquero; cambiar el intervalo con el partido empezado.
+
+---
+
+## US-07 (#7) Cerrar y guardar el partido
+
+### Pantallas
+- **Diálogo** al tocar "Terminar partido": "¿Terminar el partido?", texto "Va 7 – 5.",
+  botones "Terminar" / "Seguir jugando".
+- **Resumen `/g/:grupoId/partido/:partidoId/resumen`**:
+  - Fecha "mar 1/12 · 20:05" y marcador grande "7 – 5" con "Equipo A" / "Equipo B".
+  - Dos listas (una por equipo, con su color) con todos los que jugaron: nombre, goles
+    ("2 goles") y asistencias ("1 asist."); los que no hicieron nada, sin números.
+    Ordenados por goles. Invitados con "(inv.)".
+  - Estado de guardado: "Guardado en este celular. Se sube cuando vuelva la señal." o
+    "Guardado en la nube".
+  - Botones: "Puntuar compañeros" (si no pasaron 24 h, US-11), "Ver estadísticas", "Volver
+    al grupo".
+  - Si el partido sigue en curso, la ruta redirige al Juego.
+
+### Flujo
+"Terminar partido" → "Terminar" → se fija `terminadoEn`, se suelta Wake Lock, se borra
+`golappzo:marcador:<id>` y se navega al Resumen.
+
+### Datos
+Actualiza `Partido.terminadoEn = ahora` → IndexedDB + `pendientes` (el servidor hace
+`DO UPDATE` de `terminado_en`). Resumen lee partido, `PartidoJugador` y eventos.
+
+### Criterios de aceptación
+```gherkin
+Escenario: fin del partido con un corte de señal
+  Dado que el partido terminó 7–5 y el dispositivo no tiene internet
+  Cuando toco "Terminar partido" y confirmo
+  Entonces el partido queda guardado con fecha, equipos, resultado y goles por jugador
+  Y se sube a la nube apenas vuelve la señal, así que cualquiera del grupo lo ve en el historial
+
+Escenario: me arrepiento
+  Cuando toco "Terminar partido" y después "Seguir jugando"
+  Entonces el partido sigue en curso sin cambios
+
+Escenario: partido sin goles
+  Dado que el partido va 0–0
+  Cuando lo termino
+  Entonces el resumen muestra "0 – 0" y cuenta como partido jugado para todos
+
+Escenario: otro celular ve el cierre
+  Dado que otro celular está mirando el partido
+  Cuando el marcador lo termina y sincroniza
+  Entonces el otro celular pasa al resumen en su próximo refresco
+```
+
+### Fuera de alcance
+Editar o borrar un partido guardado (R2); descartar un partido empezado por error;
+ganados/perdidos por jugador (R2); compartir resumen como imagen (R2).
+
+---
+
+## US-11 (#12) Puntuar a los compañeros (1 a 5 estrellas)
+
+### Entradas
+- Hub: aviso "Puntuá a tus compañeros del partido del mar 1/12" con botón "Puntuar",
+  visible mientras haya un partido terminado hace menos de 24 h (el más reciente).
+- Resumen: botón "Puntuar compañeros" (mismo plazo).
+
+### Pantalla Puntuar `/g/:grupoId/puntuar/:partidoId`
+1. **¿Quién sos?** (si no hay `golappzo:soy:<grupoId>`, o si ese jugador no jugó este
+   partido): título "¿Quién sos?", texto "Elegí tu nombre. Lo recordamos en este celular.",
+   botones con los nombres de los que jugaron ese partido. Al tocar uno se guarda.
+2. **Puntuar**: arriba "Sos Juan · Cambiar" ("Cambiar" vuelve al paso 1). Texto "Puntuá a
+   los que jugaron. Es anónimo: solo se ve el promedio." Lista de todos los que jugaron
+   menos Juan, agrupados por equipo; cada fila: nombre y 5 estrellas grandes (≥ 44 px).
+   - Tocar una estrella guarda al instante la puntuación (1 a 5) y muestra "Guardado".
+   - Tocar otra estrella la cambia. No se puede borrar; dejar sin tocar = saltear.
+   - Se precargan las puntuaciones que este celular ya dio para este partido como Juan.
+   - Botón "Listo" → hub.
+3. **Cerrado**: pasadas 24 h desde `terminadoEn`, "La puntuación de este partido ya
+   cerró." y botón "Volver al grupo". Si el partido sigue en curso, redirige al Juego.
+
+### Datos
+- Tabla nueva `puntuaciones` (migración `0002_puntuaciones.sql`): `partido_id`,
+  `de_jugador_id`, `a_jugador_id`, `estrellas` (1–5), `actualizado_en`; PK (`partido_id`,
+  `de_jugador_id`, `a_jugador_id`). Tipo `Puntuacion` en `shared/tipos.ts`; `LoteSync` suma
+  `puntuaciones`.
+- Escribe en IndexedDB + `pendientes`. El servidor hace upsert y gana el `actualizado_en`
+  mayor. Rechaza (sin cortar el resto del lote) si: estrellas fuera de 1–5, `de` = `a`,
+  alguno no está en `partido_jugadores` de ese partido, el partido no terminó, o
+  `actualizado_en` > `terminado_en` + 24 h.
+- Anonimato: `GET /api/grupos/:grupoId` no devuelve puntuaciones individuales, solo por
+  jugador `{ jugadorId, cantidad, suma }`. Las propias quedan en el IndexedDB de ese celular.
+
+### Criterios de aceptación
+```gherkin
+Escenario: Juan puntúa desde su celular
+  Dado que el partido terminó hace 1 hora y abro el link del grupo en mi celular
+  Cuando toco "Puntuar", elijo "Juan" y le pongo 4 estrellas a Pedro
+  Entonces la puntuación queda guardada y Pedro no ve que fue Juan
+
+Escenario: se recuerda quién soy
+  Dado que ya elegí "Juan" en este celular
+  Cuando vuelvo a abrir "Puntuar"
+  Entonces veo "Sos Juan · Cambiar" sin elegir de nuevo
+
+Escenario: no me puedo puntuar
+  Cuando estoy puntuando como Juan
+  Entonces Juan no aparece en la lista
+
+Escenario: cambiar una puntuación
+  Dado que le puse 4 estrellas a Pedro
+  Cuando toco la tercera estrella
+  Entonces queda en 3 y hay una sola puntuación de Juan a Pedro para ese partido
+
+Escenario: saltear
+  Cuando toco "Listo" sin puntuar a nadie
+  Entonces vuelvo al grupo y no se guarda nada
+
+Escenario: plazo vencido
+  Dado que el partido terminó hace 25 horas
+  Cuando abro su pantalla de puntuar
+  Entonces veo "La puntuación de este partido ya cerró."
+
+Escenario: puntuar sin señal
+  Dado que no tengo internet y el partido está en mi celular
+  Cuando puntúo a 3 compañeros
+  Entonces se suben cuando vuelve la señal
+```
+
+### Fuera de alcance
+Verificar la identidad de quien puntúa (sin cuentas, se confía); puntuar a rivales con
+reglas distintas; comentarios; MVP del partido; usar las estrellas para armar equipos (R2).
+
+---
+
+## US-08 (#8) Ver quién es el goleador del grupo
+
+### Pantalla Estadísticas `/g/:grupoId/estadisticas`
+- **"Último partido"**: tarjeta con fecha, marcador "7 – 5" y "Goles: Juan 3, Pedro 2…"
+  (tocar abre el Resumen).
+- **"Tabla"**: columnas "Jugador", "PJ", "G", "A", "Prom.", "★". Leyenda debajo: "PJ:
+  partidos jugados · G: goles · A: asistencias · Prom.: goles por partido · ★: promedio de
+  estrellas".
+  - Solo jugadores con al menos 1 partido terminado jugado. Invitados con "(inv.)".
+  - Orden: goles desc; empate → asistencias desc → Prom. desc → nombre.
+  - Prom. con un decimal ("0,8"); ★ con un decimal o "—" si no tiene puntuaciones.
+  - Entra en 360 px de ancho sin scroll horizontal (nombre se corta con "…").
+- **"Historial"**: partidos terminados, el más reciente primero: "mar 1/12 · 7 – 5"; tocar
+  abre el Resumen.
+- Vacío: "Todavía no hay partidos terminados." con botón "Armar partido".
+
+### Datos (funciones puras sobre lo local)
+- Solo cuentan partidos con `terminadoEn` no nulo.
+- PJ = partidos terminados donde el jugador está en `PartidoJugador`.
+- G / A = eventos `gol` / `asistencia` vivos (su gol no fue deshecho) del jugador.
+- Prom. = G / PJ.
+- ★ = suma / cantidad de todas las puntuaciones recibidas (agregado del GET, más las del
+  propio celular aún no subidas).
+
+### Criterios de aceptación
+```gherkin
+Escenario: tabla después de 4 fechas
+  Dado que el grupo tiene 4 partidos guardados
+  Cuando abro "Estadísticas"
+  Entonces veo a cada jugador con partidos jugados, goles, asistencias, promedio de goles por partido
+  y promedio de estrellas, ordenados por goles
+
+Escenario: goles deshechos no cuentan
+  Dado que a Pedro se le anuló un gol con "Deshacer"
+  Entonces ese gol no suma en su total
+
+Escenario: partido en curso no cuenta
+  Dado que hay un partido en curso
+  Entonces sus goles y presencias no aparecen en la tabla ni en el historial
+
+Escenario: jugador sin estrellas
+  Dado que nadie puntuó a Juan
+  Entonces su columna ★ muestra "—"
+
+Escenario: nombres repetidos no se mezclan
+  Dado dos jugadores distintos llamados "Juan" y "Juan G."
+  Entonces cada uno tiene su propia fila
+
+Escenario: resumen del último partido e historial
+  Dado que hay partidos terminados
+  Entonces veo la tarjeta "Último partido" y el "Historial" del más reciente al más viejo
+```
+
+### Fuera de alcance
+Ganados/perdidos/empatados, rachas, ranking por temporada y compartir como imagen (R2);
+filtros por fecha.
