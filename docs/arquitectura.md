@@ -49,6 +49,15 @@ pendientes (`iniciarSincronizacionGlobal`), no solo el abierto. Para sumar una e
 `eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` y `rechazados` (versión 2)
 por `grupoId`.
 
+### Partidos en el celular (`src/datos/partidos.ts`, `src/datos/marcador.ts`)
+
+`empezarPartido` escribe el `Partido` (duración 60, `terminadoEn` nulo), un `PartidoJugador`
+por presente y sus pendientes en una sola transacción Dexie; antes verifica, dentro de la
+misma transacción, que no haya otro partido en curso en el grupo (`PartidoEnCursoError`) y
+que el armado sea válido (`ArmadoInvalidoError`). Después guarda en `localStorage`
+`golappzo:marcador:<partidoId>` = `1` (este celular marca). "En curso" = `terminadoEn` nulo;
+como IndexedDB no indexa `null`, se filtra en memoria sobre `[grupoId+empezadoEn]`.
+
 ## Eventos del partido
 
 El partido es una lista de eventos que solo crece:

@@ -75,7 +75,7 @@ export async function agregarJugador(
   })
 }
 
-export function ordenarJugadores(jugadores: Jugador[]): Jugador[] {
+export function ordenarJugadores<J extends Jugador>(jugadores: J[]): J[] {
   return [...jugadores].sort((a, b) => compararNombres(a.nombre, b.nombre))
 }
 

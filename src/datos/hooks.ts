@@ -1,10 +1,11 @@
 // Hooks reactivos para la UI. Leen de IndexedDB y se actualizan solos cuando cambian los datos.
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import type { Grupo, Id, Jugador } from '../../shared/tipos'
+import type { Equipo, Grupo, Id, Jugador, Partido } from '../../shared/tipos'
 import { iniciarSincronizacion, iniciarSincronizacionGlobal, type OpcionesSincronizacion } from './sincronizacion'
 import { db } from './db'
 import { ordenarJugadores } from './grupos'
+import { partidoEnCurso, ultimoPartido } from './partidos'
 import { listarMisGrupos, registrarGrupo, suscribirMisGrupos, type MiGrupo } from './misGrupos'
 import { hayRed, suscribirRed } from './red'
 import { descargarGrupo } from './sync'
@@ -139,4 +140,42 @@ export function useCargaGrupo(grupoId: Id | undefined): CargaGrupo {
   else if (grupo === undefined || resultado === null || resultado === 'listo') estado = 'cargando'
   else estado = resultado
   return { estado, grupo, reintentar }
+}
+
+/** Partido en curso del grupo: undefined mientras lee IndexedDB, null si no hay. Reactivo. */
+export function usePartidoEnCurso(grupoId: Id | undefined): Partido | null | undefined {
+  return useLiveQuery(async () => (grupoId ? ((await partidoEnCurso(grupoId)) ?? null) : null), [grupoId])
+}
+
+/** Último partido del grupo por empezadoEn (terminado o no): undefined mientras carga, null si no hay. */
+export function useUltimoPartido(grupoId: Id | undefined): Partido | null | undefined {
+  return useLiveQuery(async () => (grupoId ? ((await ultimoPartido(grupoId)) ?? null) : null), [grupoId])
+}
+
+/** Un partido por id: undefined mientras carga, null si no está en este celular. */
+export function usePartido(partidoId: Id | undefined): Partido | null | undefined {
+  return useLiveQuery(async () => (partidoId ? ((await db.partidos.get(partidoId)) ?? null) : null), [partidoId])
+}
+
+export interface JugadorDelPartido extends Jugador {
+  equipo: Equipo
+}
+
+/**
+ * Jugadores del partido con su equipo, en orden alfabético (filtrar por `equipo` para cada
+ * columna). undefined mientras carga; [] si no hay partido. Si un PartidoJugador apunta a un
+ * jugador que todavía no está en este celular, se omite hasta que llegue.
+ */
+export function useJugadoresDelPartido(partidoId: Id | undefined): JugadorDelPartido[] | undefined {
+  return useLiveQuery(async () => {
+    if (!partidoId) return []
+    const pjs = await db.partidoJugadores.where('partidoId').equals(partidoId).toArray()
+    const jugadores = await db.jugadores.bulkGet(pjs.map((pj) => pj.jugadorId))
+    const resultado: JugadorDelPartido[] = []
+    pjs.forEach((pj, i) => {
+      const j = jugadores[i]
+      if (j) resultado.push({ ...j, equipo: pj.equipo })
+    })
+    return ordenarJugadores(resultado)
+  }, [partidoId])
 }

@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { useMisGrupos } from '../datos/hooks'
+import type { Partido } from '../../shared/tipos'
+import { useMisGrupos, usePartidoEnCurso } from '../datos/hooks'
+import { esteCelularMarca } from '../datos/marcador'
 import { BarraSuperior } from '../componentes/BarraSuperior'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
+import { useAhora } from '../hooks/useAhora'
+import { msRestantes, textoPartidoEnCurso } from '../logica/cronometro'
 import { compartirLink, datosCompartirGrupo, type ResultadoCompartir } from '../logica/compartir'
 import { useGrupoCargado } from './CargaGrupo'
 
@@ -10,6 +14,8 @@ import { useGrupoCargado } from './CargaGrupo'
 export function Hub() {
   const grupo = useGrupoCargado()
   const misGrupos = useMisGrupos()
+  // undefined mientras carga: se muestra "Armar partido" (la pantalla de armado igual redirige si hay uno).
+  const enCurso = usePartidoEnCurso(grupo.id)
   const [resultado, setResultado] = useState<ResultadoCompartir | null>(null)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -29,10 +35,17 @@ export function Hub() {
       <BarraSuperior grupoId={grupo.id} />
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-5 py-6">
         <h1 className="text-4xl font-black break-words">{grupo.nombre}</h1>
+        {enCurso && <AvisoPartidoEnCurso partido={enCurso} />}
         <nav aria-label="Acciones del grupo" className="flex flex-col gap-4">
-          <Link to="armar" className={botonPrincipal}>
-            Armar partido
-          </Link>
+          {enCurso ? (
+            <Link to={`partido/${enCurso.id}`} className={botonPrincipal}>
+              {esteCelularMarca(enCurso.id) ? 'Volver al partido' : 'Ver partido'}
+            </Link>
+          ) : (
+            <Link to="armar" className={botonPrincipal}>
+              Armar partido
+            </Link>
+          )}
           <Link to="estadisticas" className={botonSecundario}>
             Estadísticas
           </Link>
@@ -61,5 +74,15 @@ export function Hub() {
         </footer>
       </main>
     </div>
+  )
+}
+
+/** "Partido en curso · Faltan 23:10 · 3 – 1" (spec US-03). El marcador real llega con US-04. */
+function AvisoPartidoEnCurso({ partido }: { partido: Partido }) {
+  const ahora = useAhora(1000)
+  return (
+    <p className="rounded-2xl border-2 border-equipo-a bg-equipo-a/10 px-4 py-3 text-center text-xl font-black tabular-nums">
+      {textoPartidoEnCurso(msRestantes(partido, ahora), 0, 0)}
+    </p>
   )
 }
