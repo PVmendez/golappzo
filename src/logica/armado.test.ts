@@ -10,6 +10,7 @@ import {
   motivoNoArmarEquipos,
   motivoNoEmpezar,
   resumenArmado,
+  textoConfiguracion,
   textoJugadoresFormato,
   textoPresentes,
   textoResumen,
@@ -179,5 +180,17 @@ describe('armado: formato e intervalo de arquero (US-03)', () => {
     expect(ajustarCambioArquero(1, -1)).toBe(1)
     expect(ajustarCambioArquero(30, +1)).toBe(30)
     expect(ajustarCambioArquero(2, -1)).toBe(1)
+  })
+})
+
+describe('armado: línea de configuración del paso 2', () => {
+  it('textoConfiguracion arma "Fútbol N · Arquero cada M min" con el formato y el intervalo', () => {
+    // Dado Fútbol 7 con cambio cada 8 min
+    // Cuando armo la línea del paso 2
+    // Entonces dice "Fútbol 7 · Arquero cada 8 min"
+    expect(textoConfiguracion(7, 8)).toBe('Fútbol 7 · Arquero cada 8 min')
+    expect(textoConfiguracion(5, 6)).toBe('Fútbol 5 · Arquero cada 6 min')
+    expect(textoConfiguracion(5, 1)).toBe('Fútbol 5 · Arquero cada 1 min')
+    expect(textoConfiguracion(7, 30)).toBe('Fútbol 7 · Arquero cada 30 min')
   })
 })

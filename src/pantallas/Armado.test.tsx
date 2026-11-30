@@ -15,7 +15,7 @@
 //   un único "‹ Volver" que es un botón y vuelve al paso 1 conservando presentes,
 //   asignaciones, formato e intervalo; botón principal "Iniciar partido" (deshabilitado con
 //   los mismos motivos que antes) y el diálogo de desparejos con "Empezar igual" / "Volver".
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -572,6 +572,146 @@ describe('Armado (US-03)', () => {
     await esperarArmado()
     await user.click(accion('‹ Volver'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/g/${grupo.id}`))
+  })
+
+  it('el "atrás" del celular en el paso 2 vuelve a "Armar partido" con los presentes conservados', async () => {
+    const user = userEvent.setup()
+    const { grupo } = await grupoCon(['Juan', 'Pedro', 'Tincho', 'Nico'])
+    const router = abrir(`/g/${grupo.id}/armar`)
+    await esperarArmado()
+
+    // Dado que marqué 3 presentes, elegí Fútbol 7 y toqué "Armar equipos"
+    await user.click(screen.getByRole('button', { name: 'Fútbol 7' }))
+    await marcar(user, ['Juan', 'Pedro', 'Tincho'])
+    await armarEquipos(user)
+    expect(router.state.location.search).toBe('?paso=equipos')
+    await user.click(botonEquipo('Juan', 'A'))
+
+    // Cuando navego atrás (el botón "atrás" del celular)
+    await act(() => router.navigate(-1))
+
+    // Entonces veo "Armar partido" en la misma ruta, sin el paso en la URL
+    expect(await screen.findByRole('heading', { name: 'Armar partido' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Equipos' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/g/${grupo.id}/armar`)
+    expect(router.state.location.search).toBe('')
+    // Y siguen marcados los mismos presentes, con el formato elegido
+    expect(casilla('Juan')).toBeChecked()
+    expect(casilla('Pedro')).toBeChecked()
+    expect(casilla('Tincho')).toBeChecked()
+    expect(casilla('Nico')).not.toBeChecked()
+    expect(screen.getByText('Presentes: 3 de 14')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Fútbol 7' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Y al volver a "Armar equipos" la asignación sigue como la dejé
+    await armarEquipos(user)
+    expect(botonEquipo('Juan', 'A')).toHaveAttribute('aria-pressed', 'true')
+    expect(await db.partidos.count()).toBe(0)
+  })
+
+  it('entrar directo a "?paso=equipos" sin presentes muestra el paso 1', async () => {
+    const user = userEvent.setup()
+    // Dado un grupo con jugadores y ningún presente marcado (recarga o link directo)
+    const { grupo } = await grupoCon(['Juan', 'Pedro', 'Tincho'])
+
+    // Cuando abro directo "/armar?paso=equipos"
+    const router = abrir(`/g/${grupo.id}/armar?paso=equipos`)
+
+    // Entonces veo el paso 1 "Armar partido", no "Equipos"
+    await esperarArmado()
+    expect(screen.queryByRole('heading', { name: 'Equipos' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Iniciar partido' })).not.toBeInTheDocument()
+    expect(screen.getByText('Presentes: 0 de 10')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Armar equipos' })).toBeDisabled()
+    expect(router.state.location.pathname).toBe(`/g/${grupo.id}/armar`)
+  })
+
+  it('entrar directo a "?paso=equipos": marcar presentes no salta solo al paso 2, hay que tocar "Armar equipos"', async () => {
+    const user = userEvent.setup()
+    // Dado que entré directo a "/armar?paso=equipos" y estoy en el paso 1
+    const { grupo } = await grupoCon(['Juan', 'Pedro', 'Tincho'])
+    const router = abrir(`/g/${grupo.id}/armar?paso=equipos`)
+    await esperarArmado()
+
+    // Cuando marco 2 presentes (sin tocar "Armar equipos")
+    await marcar(user, ['Juan', 'Pedro'])
+
+    // Entonces sigo en el paso 1 y puedo seguir marcando
+    expect(screen.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Equipos' })).not.toBeInTheDocument()
+    expect(screen.getByText('Presentes: 2 de 10')).toBeVisible()
+    // Y la URL ya no tiene `paso` (el paso 1 la limpió)
+    await waitFor(() => expect(router.state.location.search).not.toContain('paso'))
+    expect(router.state.location.pathname).toBe(`/g/${grupo.id}/armar`)
+    await marcar(user, ['Tincho'])
+
+    // Y recién al tocar "Armar equipos" paso al paso 2, y "‹ Volver" me trae al paso 1 (no al hub)
+    await armarEquipos(user)
+    await volverAlPaso1(user)
+    expect(router.state.location.pathname).toBe(`/g/${grupo.id}/armar`)
+    expect(casilla('Juan')).toBeChecked()
+    expect(casilla('Pedro')).toBeChecked()
+    expect(casilla('Tincho')).toBeChecked()
+  })
+
+  it('no se guarda nada antes de iniciar: salir al hub desde el paso 2 y volver arranca en el paso 1 sin presentes', async () => {
+    const user = userEvent.setup()
+    const { grupo } = await grupoCon(['Juan', 'Pedro', 'Tincho'])
+    const router = abrir(`/g/${grupo.id}/armar`)
+    await esperarArmado()
+
+    // Dado que llegué al paso 2 con equipos asignados
+    await armar(user, ['Juan', 'Pedro'], 1)
+
+    // Cuando salgo al hub ("‹ Volver" al paso 1 y "‹ Volver" al hub)
+    await volverAlPaso1(user)
+    await user.click(accion('‹ Volver'))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/g/${grupo.id}`))
+
+    // Y vuelvo a "Armar partido"
+    await user.click(await waitFor(() => accion('Armar partido')))
+
+    // Entonces arranca en el paso 1, sin presentes
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/g/${grupo.id}/armar`))
+    await esperarArmado()
+    expect(router.state.location.search).not.toContain('paso')
+    expect(screen.queryByRole('heading', { name: 'Equipos' })).not.toBeInTheDocument()
+    for (const n of ['Juan', 'Pedro', 'Tincho']) expect(casilla(n)).not.toBeChecked()
+    expect(screen.getByText('Presentes: 0 de 10')).toBeVisible()
+    // Y no hay ningún partido guardado
+    expect(await db.partidos.count()).toBe(0)
+    expect(await db.partidoJugadores.count()).toBe(0)
+  })
+
+  it('el paso 2 muestra "Fútbol 7 · Arquero cada 8 min" según el formato y el intervalo elegidos', async () => {
+    const user = userEvent.setup()
+    const { grupo } = await grupoCon(['Juan', 'Pedro'])
+    abrir(`/g/${grupo.id}/armar`)
+    await esperarArmado()
+
+    // Dado que elegí Fútbol 7 y cambio de arquero cada 8 min
+    await user.click(screen.getByRole('button', { name: 'Fútbol 7' }))
+    for (let i = 0; i < 2; i++) await user.click(screen.getByRole('button', { name: 'Sumar un minuto' }))
+    await marcar(user, ['Juan', 'Pedro'])
+
+    // Cuando toco "Armar equipos"
+    await armarEquipos(user)
+
+    // Entonces el paso 2 muestra la configuración elegida
+    expect(screen.getByText('Fútbol 7 · Arquero cada 8 min')).toBeVisible()
+  })
+
+  it('el paso 2 muestra "Fútbol 5 · Arquero cada 6 min" con los valores por defecto', async () => {
+    const user = userEvent.setup()
+    // Dado un grupo sin partidos anteriores
+    const { grupo } = await grupoCon(['Juan', 'Pedro'])
+    abrir(`/g/${grupo.id}/armar`)
+    await esperarArmado()
+    // Cuando marco 2 presentes y toco "Armar equipos" sin tocar formato ni intervalo
+    await marcar(user, ['Juan', 'Pedro'])
+    await armarEquipos(user)
+    // Entonces se ve la configuración por defecto
+    expect(screen.getByText('Fútbol 5 · Arquero cada 6 min')).toBeVisible()
   })
 
   it('no se arman dos partidos a la vez: con un partido en curso, "/armar" redirige al hub', async () => {

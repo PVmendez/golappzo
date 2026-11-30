@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import type { Equipo, Formato, Jugador } from '../../shared/tipos'
 import { LIMITES } from '../../shared/validacion'
@@ -28,7 +28,7 @@ import { desbloquearAudio } from '../logica/sonido'
 import { useGrupoCargado } from './CargaGrupo'
 
 /** Clases del botón principal fijo abajo: al menos 1/7 del alto de pantalla (se toca apurado). */
-const botonPrincipalGrande = `${botonPrincipal} min-h-[max(4rem,14vh)]`
+const botonPrincipalGrande = `${botonPrincipal} min-h-[max(4rem,calc(100dvh/7))]`
 
 /**
  * Armado del partido `/g/:grupoId/armar` (US-03) con alta de invitados (US-02), en dos pasos
@@ -62,6 +62,35 @@ export function Armado() {
   /** Guarda síncrona: dos toques seguidos antes del re-render no crean dos partidos. */
   const empezandoRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * Juego al que se va tras iniciar cuando el paso 2 lo abrió esta pantalla: primero se vuelve
+   * (navigate(-1)) a `/armar` y recién ahí se reemplaza esa entrada por el Juego, así el historial
+   * queda hub → Juego y el "atrás" desde el Juego vuelve al hub.
+   */
+  const [saliendoA, setSaliendoA] = useState<string | null>(null)
+
+  const puedeArmarEquipos = motivoNoArmarEquipos(asignacion) === null
+  // Entrar directo con `?paso=equipos` (recarga, adelante) sin presentes suficientes muestra el paso 1.
+  const paso = saliendoA || (pideEquipos && puedeArmarEquipos) ? 'equipos' : 'partido'
+
+  // La URL no puede quedar diciendo `equipos` mientras se muestra el paso 1: si no, al marcar el
+  // 2º presente la pantalla saltaría sola a "Equipos".
+  useEffect(() => {
+    if (pideEquipos && !puedeArmarEquipos && !saliendoA) navigate({ search: '' }, { replace: true })
+  }, [pideEquipos, puedeArmarEquipos, saliendoA, navigate])
+
+  // Al volver al paso 1 (atrás del celular o "‹ Volver") no queda el diálogo ni el error del paso 2.
+  useEffect(() => {
+    if (paso === 'partido') {
+      setConfirmando(null)
+      setError(null)
+    }
+  }, [paso])
+
+  // Ya se volvió a `/armar` tras iniciar: se reemplaza esa entrada por el Juego.
+  useEffect(() => {
+    if (saliendoA && !pideEquipos) navigate(saliendoA, { replace: true })
+  }, [saliendoA, pideEquipos, navigate])
 
   // Ya hay un partido en curso (de antes de entrar o de otro celular): al hub.
   if (enCurso && !empezando) return <Navigate to={`/g/${grupo.id}`} replace />
@@ -75,15 +104,11 @@ export function Armado() {
   const idsNuevos = new Set(nuevos.map((j) => j.id))
   const { habituales, invitados } = separarJugadores((jugadores ?? []).filter((j) => !idsNuevos.has(j.id)))
 
-  // Entrar directo con `?paso=equipos` (recarga, link) sin presentes suficientes muestra el paso 1.
-  const paso = pideEquipos && motivoNoArmarEquipos(asignacion) === null ? 'equipos' : 'partido'
-
   function irAEquipos() {
     if (motivoNoArmarEquipos(asignacion)) return
     setError(null)
-    // Si la URL ya decía ?paso=equipos (recarga), se reemplaza para no duplicar la entrada.
-    empujoPaso2.current = !pideEquipos
-    navigate({ search: '?paso=equipos' }, { replace: pideEquipos })
+    empujoPaso2.current = true
+    navigate({ search: '?paso=equipos' })
     document.scrollingElement?.scrollTo?.({ top: 0 })
   }
 
@@ -110,7 +135,11 @@ export function Armado() {
         cambioArqueroMin,
         equipos: equiposParaEmpezar(asignacion),
       })
-      navigate(`/g/${grupo.id}/partido/${partido.id}`, { replace: true })
+      const destino = `/g/${grupo.id}/partido/${partido.id}`
+      if (empujoPaso2.current && pideEquipos) {
+        setSaliendoA(destino)
+        navigate(-1)
+      } else navigate(destino, { replace: true })
     } catch (e) {
       empezandoRef.current = false
       setEmpezando(false)

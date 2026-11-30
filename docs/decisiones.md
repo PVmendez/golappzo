@@ -75,3 +75,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [Revisión final, técnica] El CI aplica las migraciones al D1 local antes de los e2e. Se sacó de la API documentada el `GET /estadisticas`: las estadísticas se calculan en el celular.
 - [Revisión final, riesgo aceptado] Sin cuentas, quien tiene el link puede mandar puntuaciones a nombre de otro jugador del partido. Mitigado: solo puntúan quienes jugaron, plazo de 24 h y el GET solo devuelve promedios. Tampoco hay rate limit en la API; para después del MVP, una regla de Rate Limiting de Cloudflare sobre `/api/*`.
 - [US-03] En el armado en dos pasos, el "atrás" del celular en "Equipos" vuelve a "Armar partido" como "‹ Volver"; el armado a medias no se guarda y el diálogo de desparejos sigue diciendo "¿Empezar igual?" / "Empezar igual". Motivo: no perder lo armado por un gesto y no cambiar textos que no pidió Pablo.
+
+- [US-03, armado en dos pasos] El resumen del paso 1 cuenta contra lo que pide el formato ("Presentes: 8 de 10" en F5, "de 14" en F7) y no contra el total de la lista. Motivo: lo que importa al armar es cuántos faltan para completar el partido.

@@ -216,6 +216,30 @@ test('"Armar equipos" pide al menos 2 presentes y "‹ Volver" conserva presente
   await expect(botonEquipo(page, 'Pedro', 'A')).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('el "atrás" del celular en el paso 2 vuelve a "Armar partido" y conserva presentes y equipos', async ({ page }) => {
+  // Dado que marqué 4 presentes, toqué "Armar equipos" y asigné los equipos
+  const grupoId = await crearGrupoCon(page, 'Atrás', ['Juan', 'Pedro', 'Tincho', 'Nico', 'Lucho'])
+  await abrirArmado(page, grupoId)
+  const vinieron = ['Juan', 'Pedro', 'Tincho', 'Nico']
+  await armar(page, vinieron, 2)
+  await expect(page.getByText('Presentes: 4 · Equipo A: 2 · Equipo B: 2')).toBeVisible()
+
+  // Cuando toco el "atrás" del celular
+  await page.goBack()
+
+  // Entonces veo "Armar partido" en la misma ruta, con los presentes marcados
+  await expect(page.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/g/${grupoId}/armar$`))
+  for (const n of vinieron) await expect(casilla(page, n)).toBeChecked()
+  await expect(casilla(page, 'Lucho')).not.toBeChecked()
+
+  // Y al volver a "Armar equipos" los equipos siguen como los dejé
+  await armarEquipos(page)
+  await expect(page.getByText('Presentes: 4 · Equipo A: 2 · Equipo B: 2')).toBeVisible()
+  for (const n of ['Juan', 'Pedro']) await expect(botonEquipo(page, n, 'A')).toHaveAttribute('aria-pressed', 'true')
+  for (const n of ['Tincho', 'Nico']) await expect(botonEquipo(page, n, 'B')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('no se arman dos partidos a la vez', async ({ page, browser, baseURL }) => {
   // Dado que hay un partido en curso en el grupo (empezado desde este celular)
   const grupoId = await crearGrupoCon(page, 'Uno a la vez', ['Juan', 'Pedro'])

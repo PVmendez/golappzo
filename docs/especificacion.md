@@ -196,8 +196,8 @@ El armado tiene dos pasos en la misma ruta (pedido de Pablo): primero se arma el
   jugadores" (informativo).
 - Fila "Cambio de arquero cada" [−] "6 min" [+]. Rango 1 a 30, por defecto el del último
   partido del grupo o 6.
-- Resumen fijo arriba de la lista: "Presentes: 10 de 12" (presentes de la lista / total de
-  la lista).
+- Resumen fijo arriba de la lista: "Presentes: 8 de 10" (presentes / jugadores que pide el
+  formato: 10 en Fútbol 5, 14 en Fútbol 7).
 - Botón "+ Invitado" (US-02).
 - Lista de jugadores del grupo: habituales en orden alfabético y después "Invitados
   anteriores" (invitados de otros partidos). Cada fila: casilla de presente + nombre (toda
@@ -264,7 +264,7 @@ Escenario: primero el partido, después los equipos
   Dado que estoy en "Armar partido"
   Entonces veo formato, cambio de arquero, "+ Invitado" y la lista con casillas de presente
   Y no veo botones "A" ni "B" ni "Iniciar partido"
-  Y el resumen dice "Presentes: 0 de 12"
+  Y el resumen dice "Presentes: 0 de 10" (con Fútbol 5)
 
 Escenario: no se arman equipos con menos de 2
   Dado que marqué 1 presente
