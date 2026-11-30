@@ -1,7 +1,7 @@
 // US-12 (#19) Vincular mi cuenta con mi jugador: PUT/DELETE /api/grupos/:grupoId/vinculo y
 // `vinculados` en GET /api/grupos/:grupoId. Worker real + D1 en memoria + Google falso.
 //
-// Interfaz que asumen estos tests (docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/arquitectura.md, US-12):
 // - PUT /api/grupos/:grupoId/vinculo { jugadorId } → 401 sin sesión; 404 grupo o jugador no existe o
 //   no es del grupo; 400 si es invitado; 409 { error: 'jugador_vinculado' } si es de otra cuenta.
 //   Reemplaza el vínculo anterior de esa cuenta en ese grupo. 200 { jugadorId }.

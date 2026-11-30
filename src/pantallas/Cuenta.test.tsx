@@ -3,7 +3,7 @@
 // /api/publicos, .../vinculo, .../visibilidad) responden con datos armados en el test; el resto
 // (GET y sync del grupo) va a la "nube" (Worker real + D1 en memoria).
 //
-// Interfaz que asumen estos tests (docs/especificacion.md US-12 + docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/especificacion.md US-12 + docs/arquitectura.md):
 // - src/componentes/BotonGoogle.tsx exporta `BotonGoogle({ clientId, onCredencial })`: carga GIS
 //   y llama `onCredencial(credencial)` con el ID token. Acá se mockea con un botón "Entrar con Google".
 // - El Inicio pide GET /api/sesion: con `googleClientId` y señal muestra <BotonGoogle>; con sesión,

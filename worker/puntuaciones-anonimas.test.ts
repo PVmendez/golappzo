@@ -1,7 +1,7 @@
 // US-12 (#19) Las estrellas siguen siendo anónimas: POST /sync guarda las puntuaciones en
 // `puntuaciones_anonimas` (migrations/0004_puntuaciones_anonimas.sql) sin quién puntuó.
 //
-// Interfaz que asumen estos tests (docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/arquitectura.md, US-12):
 // - Puntuacion suma `id: Id` (aleatorio, uno por (partido, de, a), lo genera el celular).
 // - El Worker valida igual que en US-11 (incluido `deJugadorId`: jugó, ≠ a) y guarda
 //   (id, partido_id, a_jugador_id, estrellas, actualizado_en). Upsert por id, gana el

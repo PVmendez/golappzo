@@ -1,7 +1,7 @@
 // US-12 (#19) Cuenta de Google opcional: capa de datos del cliente (src/datos/cuenta.ts) con
 // fetch global mockeado (no hay Google real).
 //
-// Interfaz que asumen estos tests (docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/arquitectura.md, US-12):
 // - obtenerSesion(): Promise<RespuestaSesion>        GET /api/sesion. Actualiza el cache
 //     `golappzo:sesion` en localStorage (lo borra si usuario es null). Sin red → SinConexionError.
 // - entrarConGoogle(credencial): Promise<Usuario>    POST /api/sesion { credencial } (JSON). Guarda

@@ -1,16 +1,62 @@
 import { error, json } from './http'
 import { obtenerGrupo, sincronizarGrupo } from './rutas/grupos'
+import { cambiarVisibilidad, listarPublicos, obtenerPublico } from './rutas/publicos'
+import { entrar, obtenerSesion, obtenerYo, salir } from './rutas/sesion'
+import { desvincular, vincular } from './rutas/vinculos'
 
 export interface Env {
   DB: D1Database
   ASSETS: Fetcher
+  /** US-12: client ID de OAuth web de Google (público). Vacío o ausente = login apagado. */
+  GOOGLE_CLIENT_ID?: string
 }
 
 const RUTA_GRUPO = /^\/api\/grupos\/([^/]+)$/
 const RUTA_SYNC = /^\/api\/grupos\/([^/]+)\/sync$/
+const RUTA_VINCULO = /^\/api\/grupos\/([^/]+)\/vinculo$/
+const RUTA_VISIBILIDAD = /^\/api\/grupos\/([^/]+)\/visibilidad$/
+const RUTA_PUBLICO = /^\/api\/publicos\/([^/]+)$/
+
+const noPermitido = () => error(405, 'método no permitido')
 
 async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === '/api/salud') return json({ ok: true })
+
+  if (url.pathname === '/api/sesion') {
+    if (request.method === 'GET') return obtenerSesion(env, request)
+    if (request.method === 'POST') return entrar(env, request)
+    if (request.method === 'DELETE') return salir(env, request)
+    return noPermitido()
+  }
+
+  if (url.pathname === '/api/yo') {
+    if (request.method !== 'GET') return noPermitido()
+    return obtenerYo(env, request)
+  }
+
+  if (url.pathname === '/api/publicos') {
+    if (request.method !== 'GET') return noPermitido()
+    return listarPublicos(env.DB, url)
+  }
+
+  const publico = url.pathname.match(RUTA_PUBLICO)
+  if (publico) {
+    if (request.method !== 'GET') return noPermitido()
+    return obtenerPublico(env.DB, publico[1])
+  }
+
+  const vinculo = url.pathname.match(RUTA_VINCULO)
+  if (vinculo) {
+    if (request.method === 'PUT') return vincular(env.DB, vinculo[1], request)
+    if (request.method === 'DELETE') return desvincular(env.DB, vinculo[1], request)
+    return noPermitido()
+  }
+
+  const visibilidad = url.pathname.match(RUTA_VISIBILIDAD)
+  if (visibilidad) {
+    if (request.method !== 'PUT') return noPermitido()
+    return cambiarVisibilidad(env.DB, visibilidad[1], request)
+  }
 
   const grupo = url.pathname.match(RUTA_GRUPO)
   if (grupo) {

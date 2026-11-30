@@ -90,7 +90,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-12] La tarjeta "Vincular mi jugador" se puede ocultar con "Ahora no" (por grupo, en ese celular). Motivo: no insistir a quien no quiere vincularse.
 - [US-12] Vincular otro jugador en el mismo grupo reemplaza el anterior sin confirmar; "Desvincular" tampoco confirma y deja "Soy Juan" local como estaba. Motivo: es reversible y no frena.
 - [US-12] Vincular, desvincular, "Grupo público" y "Salir" requieren señal; sin señal se ven deshabilitados con "Necesita conexión". "Salir" también, porque la cookie HttpOnly solo la borra la nube. Motivo: son cambios en la nube que no tienen sentido encolar.
-- [US-12] La sesión se copia en `localStorage` (`golappzo:cuenta`: nombre, foto, vínculos) para mostrar avatar y "Vinculado como" sin señal; un 401 la borra. Motivo: offline primero.
+- [US-12] La sesión se copia en `localStorage` (`golappzo:sesion` (y `golappzo:yo`): nombre, foto, vínculos) para mostrar avatar y "Vinculado como" sin señal; un 401 la borra. Motivo: offline primero.
 - [US-12] El id público se genera la primera vez que el grupo se hace público y se conserva si se apaga y se vuelve a prender. Motivo: que un link a la vista pública no cambie sin razón.
 - [US-12] La vista pública muestra "Último partido" y la "Tabla" de US-08, sin historial, sin Resumen y sin acciones; la calcula la nube con las funciones de US-08 y no devuelve ningún id interno. Motivo: solo mirar, sin filtrar el link.
 - [US-12] "Grupos públicos" lista hasta 50, por último partido más reciente, con búsqueda que ignora mayúsculas y acentos. Motivo: suficiente para el volumen esperado.

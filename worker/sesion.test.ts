@@ -2,7 +2,7 @@
 // (GET /api/yo). El Worker real corre contra un D1 en memoria; "Google" es falso: un par RSA
 // generado con WebCrypto y el fetch global de las certs mockeado (tests/unit/google.ts).
 //
-// Interfaz que asumen estos tests (docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/arquitectura.md, US-12):
 // - Env suma `GOOGLE_CLIENT_ID?: string` (var pública). Vacío/ausente = login apagado.
 // - GET /api/sesion → 200 RespuestaSesion { usuario: Usuario | null, googleClientId: string | null }.
 // - POST /api/sesion { credencial } → verifica RS256 con https://www.googleapis.com/oauth2/v3/certs,

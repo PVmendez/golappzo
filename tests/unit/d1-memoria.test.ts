@@ -8,7 +8,7 @@ describe('D1 en memoria (helper de tests)', () => {
     await d1.prepare('INSERT INTO grupos (id, nombre, creado_en) VALUES (?, ?, ?)').bind('g1', 'Martes', 1).run()
     expect(await d1.prepare('SELECT nombre FROM grupos WHERE id = ?').bind('g1').first('nombre')).toBe('Martes')
     const { results } = await d1.prepare('SELECT * FROM grupos').all()
-    expect(results).toEqual([{ id: 'g1', nombre: 'Martes', creado_en: 1 }])
+    expect(results).toEqual([expect.objectContaining({ id: 'g1', nombre: 'Martes', creado_en: 1 })]) // US-12 suma columnas a grupos
   })
 
   it('batch es atómico: si una sentencia falla no queda nada', async () => {

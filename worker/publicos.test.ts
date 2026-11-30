@@ -1,7 +1,7 @@
 // US-12 (#19) Grupos públicos: PUT /api/grupos/:grupoId/visibilidad, GET /api/publicos?q= y
 // GET /api/publicos/:idPublico. Worker real + D1 en memoria.
 //
-// Interfaz que asumen estos tests (docs/plan-us12.md):
+// Interfaz que asumen estos tests (docs/arquitectura.md, US-12):
 // - PUT /api/grupos/:grupoId/visibilidad { publico: boolean } → sin sesión (el link es la llave).
 //   404 si el grupo no existe; 400 cuerpo inválido. La primera vez que se hace público genera
 //   `id_publico` (22 base62, ≠ id del grupo) y lo conserva. 200 { publico, idPublico }.

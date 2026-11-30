@@ -16,9 +16,9 @@ import type {
 import { error, json } from '../http'
 
 interface FilaEstrellas { jugador_id: string; cantidad: number; suma: number }
-interface FilaGrupo { id: string; nombre: string; creado_en: number }
-interface FilaJugador { id: string; grupo_id: string; nombre: string; invitado: number; creado_en: number }
-interface FilaPartido {
+interface FilaGrupo { id: string; nombre: string; creado_en: number; publico: number; id_publico: string | null }
+export interface FilaJugador { id: string; grupo_id: string; nombre: string; invitado: number; creado_en: number }
+export interface FilaPartido {
   id: string
   grupo_id: string
   formato: number
@@ -27,8 +27,8 @@ interface FilaPartido {
   empezado_en: number
   terminado_en: number | null
 }
-interface FilaPartidoJugador { partido_id: string; jugador_id: string; equipo: string }
-interface FilaEvento {
+export interface FilaPartidoJugador { partido_id: string; jugador_id: string; equipo: string }
+export interface FilaEvento {
   id: string
   partido_id: string
   tipo: string
@@ -38,15 +38,15 @@ interface FilaEvento {
   creado_en: number
 }
 
-const aGrupo = (f: FilaGrupo): Grupo => ({ id: f.id, nombre: f.nombre, creadoEn: f.creado_en })
-const aJugador = (f: FilaJugador): Jugador => ({
+const aGrupo = (f: Pick<FilaGrupo, 'id' | 'nombre' | 'creado_en'>): Grupo => ({ id: f.id, nombre: f.nombre, creadoEn: f.creado_en })
+export const aJugador = (f: FilaJugador): Jugador => ({
   id: f.id,
   grupoId: f.grupo_id,
   nombre: f.nombre,
   invitado: f.invitado === 1,
   creadoEn: f.creado_en,
 })
-const aPartido = (f: FilaPartido): Partido => ({
+export const aPartido = (f: FilaPartido): Partido => ({
   id: f.id,
   grupoId: f.grupo_id,
   formato: f.formato as Partido['formato'],
@@ -55,12 +55,12 @@ const aPartido = (f: FilaPartido): Partido => ({
   empezadoEn: f.empezado_en,
   terminadoEn: f.terminado_en,
 })
-const aPartidoJugador = (f: FilaPartidoJugador): PartidoJugador => ({
+export const aPartidoJugador = (f: FilaPartidoJugador): PartidoJugador => ({
   partidoId: f.partido_id,
   jugadorId: f.jugador_id,
   equipo: f.equipo as PartidoJugador['equipo'],
 })
-const aEvento = (f: FilaEvento): Evento => ({
+export const aEvento = (f: FilaEvento): Evento => ({
   id: f.id,
   partidoId: f.partido_id,
   tipo: f.tipo as Evento['tipo'],
@@ -70,10 +70,10 @@ const aEvento = (f: FilaEvento): Evento => ({
   creadoEn: f.creado_en,
 })
 
-export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Response> {
-  if (!esIdGrupo(grupoId)) return error(404, 'grupo no encontrado')
-  const [grupos, jugadores, partidos, partidoJugadores, eventos, estrellas] = await db.batch([
-    db.prepare('SELECT id, nombre, creado_en FROM grupos WHERE id = ?').bind(grupoId),
+/** Todo lo que la nube tiene de un grupo (sin puntuaciones individuales), o null si no existe. */
+export async function leerGrupo(db: D1Database, grupoId: string): Promise<Required<RespuestaGrupo> | null> {
+  const [grupos, jugadores, partidos, partidoJugadores, eventos, estrellas, vinculados] = await db.batch([
+    db.prepare('SELECT id, nombre, creado_en, publico, id_publico FROM grupos WHERE id = ?').bind(grupoId),
     db.prepare('SELECT * FROM jugadores WHERE grupo_id = ? ORDER BY creado_en, id').bind(grupoId),
     db.prepare('SELECT * FROM partidos WHERE grupo_id = ? ORDER BY empezado_en, id').bind(grupoId),
     db
@@ -88,18 +88,21 @@ export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Res
          WHERE p.grupo_id = ? ORDER BY e.creado_en, e.id`,
       )
       .bind(grupoId),
-    // Anonimato (US-11): solo agregados por jugador que recibió, nunca quién puntuó a quién.
+    // Anonimato (US-11/US-12): solo agregados por jugador que recibió; la tabla ni siquiera
+    // guarda quién puntuó.
     db
       .prepare(
         `SELECT pu.a_jugador_id AS jugador_id, COUNT(*) AS cantidad, SUM(pu.estrellas) AS suma
-         FROM puntuaciones pu JOIN partidos p ON p.id = pu.partido_id
+         FROM puntuaciones_anonimas pu JOIN partidos p ON p.id = pu.partido_id
          WHERE p.grupo_id = ? GROUP BY pu.a_jugador_id ORDER BY pu.a_jugador_id`,
       )
       .bind(grupoId),
+    // US-12: jugadores con cuenta, sin decir de quién.
+    db.prepare('SELECT jugador_id FROM vinculos WHERE grupo_id = ? ORDER BY jugador_id').bind(grupoId),
   ])
   const fila = (grupos.results as FilaGrupo[])[0]
-  if (!fila) return error(404, 'grupo no encontrado')
-  const respuesta: RespuestaGrupo = {
+  if (!fila) return null
+  return {
     grupo: aGrupo(fila),
     jugadores: (jugadores.results as FilaJugador[]).map(aJugador),
     partidos: (partidos.results as FilaPartido[]).map(aPartido),
@@ -108,7 +111,16 @@ export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Res
     estrellas: (estrellas.results as FilaEstrellas[]).map(
       (f): EstrellasJugador => ({ jugadorId: f.jugador_id, cantidad: f.cantidad, suma: f.suma }),
     ),
+    publico: fila.publico === 1,
+    idPublico: fila.id_publico,
+    vinculados: (vinculados.results as { jugador_id: string }[]).map((f) => f.jugador_id),
   }
+}
+
+export async function obtenerGrupo(db: D1Database, grupoId: string): Promise<Response> {
+  if (!esIdGrupo(grupoId)) return error(404, 'grupo no encontrado')
+  const respuesta = await leerGrupo(db, grupoId)
+  if (!respuesta) return error(404, 'grupo no encontrado')
   return json(respuesta)
 }
 
@@ -193,21 +205,30 @@ async function validarReferencias(db: D1Database, grupoId: string, lote: LoteSyn
   return null
 }
 
-const clavePuntuacion = (p: Puntuacion) => `${p.partidoId}|${p.deJugadorId}|${p.aJugadorId}`
-
 /**
  * Puntuaciones del lote que cumplen las reglas de US-11; las demás se descartan en silencio
  * (no cortan el lote). Reglas: estrellas entero de 1 a 5, de ≠ a, partido del grupo y terminado
  * (en D1 o en este mismo lote), los dos jugaron ese partido (partido_jugadores en D1 o en el
- * lote) y actualizadoEn ≤ terminadoEn + 24 h. Si llegan dos con la misma clave, queda la de
- * actualizadoEn mayor. Llamar después de validarReferencias.
+ * lote) y actualizadoEn ≤ terminadoEn + 24 h. US-12: si el `id` ya existe en D1 con otro partido
+ * u otro jugador puntuado, se descarta. Si llegan dos con el mismo id, queda la de actualizadoEn
+ * mayor. Llamar después de validarReferencias.
  */
 async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSync): Promise<Puntuacion[]> {
   const unicas = new Map<string, Puntuacion>()
   for (const p of lote.puntuaciones ?? []) {
     if (!estrellasValidas(p.estrellas) || p.deJugadorId === p.aJugadorId) continue
-    const previa = unicas.get(clavePuntuacion(p))
-    if (!previa || p.actualizadoEn > previa.actualizadoEn) unicas.set(clavePuntuacion(p), p)
+    const previa = unicas.get(p.id)
+    if (!previa || p.actualizadoEn > previa.actualizadoEn) unicas.set(p.id, p)
+  }
+  if (unicas.size === 0) return []
+  const ocupados = await existentes<{ id: string; partido_id: string; a_jugador_id: string }>(
+    db,
+    'SELECT id, partido_id, a_jugador_id FROM puntuaciones_anonimas WHERE id IN (SELECT value FROM json_each(?))',
+    unicas.keys(),
+  )
+  for (const f of ocupados) {
+    const p = unicas.get(f.id)!
+    if (p.partidoId !== f.partido_id || p.aJugadorId !== f.a_jugador_id) unicas.delete(f.id)
   }
   if (unicas.size === 0) return []
   const candidatas = [...unicas.values()]
@@ -272,16 +293,19 @@ const SQL_EVENTOS = `
   FROM json_each(?1) WHERE true
   ON CONFLICT(id) DO NOTHING`
 
-// Upsert: gana el actualizado_en mayor (una versión vieja que llega tarde no pisa).
+// Upsert por id: gana el actualizado_en mayor (una versión vieja que llega tarde no pisa) y un
+// id nunca cambia de partido ni de jugador puntuado. Sin quién puntuó (US-12).
 const SQL_PUNTUACIONES = `
-  INSERT INTO puntuaciones (partido_id, de_jugador_id, a_jugador_id, estrellas, actualizado_en)
-  SELECT json_extract(value, '$.partidoId'), json_extract(value, '$.deJugadorId'),
+  INSERT INTO puntuaciones_anonimas (id, partido_id, a_jugador_id, estrellas, actualizado_en)
+  SELECT json_extract(value, '$.id'), json_extract(value, '$.partidoId'),
          json_extract(value, '$.aJugadorId'), json_extract(value, '$.estrellas'),
          json_extract(value, '$.actualizadoEn')
   FROM json_each(?1) WHERE true
-  ON CONFLICT(partido_id, de_jugador_id, a_jugador_id) DO UPDATE
+  ON CONFLICT(id) DO UPDATE
   SET estrellas = excluded.estrellas, actualizado_en = excluded.actualizado_en
-  WHERE excluded.actualizado_en > puntuaciones.actualizado_en`
+  WHERE excluded.actualizado_en > puntuaciones_anonimas.actualizado_en
+    AND puntuaciones_anonimas.partido_id = excluded.partido_id
+    AND puntuaciones_anonimas.a_jugador_id = excluded.a_jugador_id`
 
 // Guarda dentro de la misma transacción del batch: si entre la validación y la escritura
 // otro pedido ocupó un id del lote en otro grupo/partido, json() de un texto inválido tira
@@ -344,7 +368,17 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
   }
   if (lote.eventos.length > 0) sentencias.push(db.prepare(SQL_EVENTOS).bind(JSON.stringify(lote.eventos)))
   // Después de partidos y partido_jugadores: el cierre y las puntuaciones pueden venir juntos.
-  if (puntuaciones.length > 0) sentencias.push(db.prepare(SQL_PUNTUACIONES).bind(JSON.stringify(puntuaciones)))
+  if (puntuaciones.length > 0) {
+    // deJugadorId no viaja a D1: solo sirvió para validar.
+    const filas = puntuaciones.map((p) => ({
+      id: p.id,
+      partidoId: p.partidoId,
+      aJugadorId: p.aJugadorId,
+      estrellas: p.estrellas,
+      actualizadoEn: p.actualizadoEn,
+    }))
+    sentencias.push(db.prepare(SQL_PUNTUACIONES).bind(JSON.stringify(filas)))
+  }
 
   // db.batch es una transacción: o se escribe todo el lote o nada.
   if (sentencias.length > 1) {
