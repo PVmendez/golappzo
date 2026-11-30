@@ -1,5 +1,6 @@
 import type { Marcador } from '../../shared/marcador'
 import type { Equipo } from '../../shared/tipos'
+import { tamanoDigitosMarcador } from '../logica/alertas'
 
 interface Props {
   marcador: Marcador
@@ -10,9 +11,10 @@ interface Props {
 const colorEquipo: Record<Equipo, string> = { A: 'text-equipo-a', B: 'text-equipo-b' }
 
 /**
- * Marcador del Juego (US-04/US-06): "3 – 1" con el número de A en verde y el de B en ámbar,
- * debajo "Equipo A" / "Equipo B". Los dígitos se escalan al alto disponible (container query)
- * para leerse a 15 m. Ocupa todo el espacio que dejan los botones.
+ * Marcador del Juego (US-04/US-06): "3 – 1" sobre negro, el número de A en verde y el de B en
+ * ámbar. Los dígitos ocupan todo el alto de la caja salvo que no entren a lo ancho (container
+ * query, ver `tamanoDigitosMarcador`): en un celular, ≥ 20% del alto de pantalla con un dígito
+ * por equipo. "Equipo A" / "Equipo B" van chicos en las esquinas de abajo, sin robar alto.
  */
 export function MarcadorJuego({ marcador, masUno }: Props) {
   return (
@@ -20,14 +22,24 @@ export function MarcadorJuego({ marcador, masUno }: Props) {
       <div
         role="status"
         aria-label="Marcador"
-        className="grid h-full grid-cols-[1fr_auto_1fr] grid-rows-[1fr_auto] items-center rounded-2xl bg-black px-2 text-center font-black"
+        className="relative flex h-full items-center justify-center gap-[3cqw] overflow-hidden rounded-2xl bg-black leading-none font-black tabular-nums"
+        style={{ fontSize: tamanoDigitosMarcador(marcador.A, marcador.B) }}
       >
-        <span className={`${colorEquipo.A} text-[min(72cqh,34cqw)] leading-none tabular-nums`}>{marcador.A}</span>
-        <span className="px-[2cqw] text-[min(40cqh,16cqw)] leading-none text-tiza"> – </span>
-        <span className={`${colorEquipo.B} text-[min(72cqh,34cqw)] leading-none tabular-nums`}>{marcador.B}</span>
-        <span className={`${colorEquipo.A} pb-1 text-[clamp(0.75rem,9cqh,1.5rem)] leading-tight`}>Equipo A</span>
-        <span />
-        <span className={`${colorEquipo.B} pb-1 text-[clamp(0.75rem,9cqh,1.5rem)] leading-tight`}>Equipo B</span>
+        <span className={colorEquipo.A}>{marcador.A}</span>
+        <span className="text-[0.45em] text-tiza">–</span>
+        <span className={colorEquipo.B}>{marcador.B}</span>
+        <span
+          className={`${colorEquipo.A} absolute bottom-[2cqh] left-[3cqw] text-[clamp(0.75rem,min(9cqh,4cqw),1.5rem)] font-bold`}
+        >
+          {' '}
+          Equipo A
+        </span>
+        <span
+          className={`${colorEquipo.B} absolute right-[3cqw] bottom-[2cqh] text-[clamp(0.75rem,min(9cqh,4cqw),1.5rem)] font-bold`}
+        >
+          {' '}
+          Equipo B
+        </span>
       </div>
       {masUno && (
         <span

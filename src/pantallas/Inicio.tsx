@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { crearGrupo } from '../datos/grupos'
 import { listarMisGrupos } from '../datos/misGrupos'
 import { FormularioGrupo } from '../componentes/FormularioGrupo'
+import { useRetomarPartido } from '../hooks/useRetomarPartido'
 import { botonSecundario } from '../componentes/estilos'
 
 /** Inicio `/` (US-01): crear grupo, o elegir entre "Tus grupos", o entrar directo si hay uno solo. */
@@ -14,8 +15,17 @@ export function Inicio() {
   const [busqueda] = useSearchParams()
   const nuevo = busqueda.has('nuevo')
   const mostrarLista = misGrupos.length > 1 || (nuevo && misGrupos.length > 0)
+  // Spec 0.5: con varios grupos, si alguno tiene un partido en curso que marca este celular,
+  // se entra directo al Juego (con uno solo lo decide el hub).
+  const retomar = useRetomarPartido(
+    misGrupos.map((g) => g.id),
+    !nuevo && misGrupos.length > 1,
+  )
 
-  if (misGrupos.length === 1 && !nuevo) return <Navigate to={`/g/${misGrupos[0].id}`} replace />
+  if (misGrupos.length === 1 && !nuevo)
+    return <Navigate to={`/g/${misGrupos[0].id}`} replace state={{ retomar: true }} />
+  if (retomar) return <Navigate to={retomar} replace />
+  if (retomar === undefined) return null
 
   async function crear(nombre: string) {
     const grupo = await crearGrupo(nombre)
