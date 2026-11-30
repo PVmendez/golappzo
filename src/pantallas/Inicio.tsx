@@ -1,0 +1,54 @@
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { crearGrupo } from '../datos/grupos'
+import { listarMisGrupos } from '../datos/misGrupos'
+import { FormularioGrupo } from '../componentes/FormularioGrupo'
+import { botonSecundario } from '../componentes/estilos'
+
+/** Inicio `/` (US-01): crear grupo, o elegir entre "Tus grupos", o entrar directo si hay uno solo. */
+export function Inicio() {
+  const navigate = useNavigate()
+  // Se lee una sola vez al montar: si acabo de crear un grupo no quiero que me redirija.
+  const [misGrupos] = useState(() => listarMisGrupos())
+  // `/?nuevo` viene del hub ("Crear otro grupo" / "Cambiar de grupo"): nunca redirige.
+  const [busqueda] = useSearchParams()
+  const nuevo = busqueda.has('nuevo')
+  const mostrarLista = misGrupos.length > 1 || (nuevo && misGrupos.length > 0)
+
+  if (misGrupos.length === 1 && !nuevo) return <Navigate to={`/g/${misGrupos[0].id}`} replace />
+
+  async function crear(nombre: string) {
+    const grupo = await crearGrupo(nombre)
+    navigate(`/g/${grupo.id}/jugadores`)
+  }
+
+  return (
+    <main className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-8 px-5 py-8">
+      <header className="flex flex-col gap-3 text-center">
+        <h1 className="text-5xl font-black tracking-tight">
+          Gol<span className="text-equipo-a">APP</span>zo
+        </h1>
+        <p className="text-lg opacity-80">Marcador de fútbol 5 y 7. Cada uno toca su nombre cuando hace un gol.</p>
+      </header>
+
+      {mostrarLista && (
+        <section aria-labelledby="tus-grupos" className="flex flex-col gap-3">
+          <h2 id="tus-grupos" className="text-2xl font-black">
+            Tus grupos
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {misGrupos.map((g) => (
+              <li key={g.id}>
+                <Link to={`/g/${g.id}`} className={`${botonSecundario} justify-start text-left`}>
+                  <span className="truncate">{g.nombre}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <FormularioGrupo titulo={mostrarLista ? 'Crear otro grupo' : undefined} onCrear={crear} />
+    </main>
+  )
+}

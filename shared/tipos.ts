@@ -55,3 +55,8 @@ export interface LoteSync {
   partidoJugadores: PartidoJugador[]
   eventos: Evento[]
 }
+
+/** Respuesta de GET /api/grupos/:grupoId: el grupo completo tal como está en la nube. */
+export interface RespuestaGrupo extends LoteSync {
+  grupo: Grupo
+}

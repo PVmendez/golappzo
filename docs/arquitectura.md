@@ -30,6 +30,25 @@ Un solo Worker sirve la PWA (static assets) y la API bajo `/api/*`. No hay Pages
 Los IDs los genera el cliente. El id del grupo es largo y aleatorio (ej. 22 caracteres
 base62 de `crypto.getRandomValues`) porque es el secreto del link.
 
+### Cola `pendientes` (IndexedDB)
+
+Una fila por cambio: `{ seq, grupoId, entidad, clave, creadoEn }`, con `entidad` en
+`'grupo' | 'jugador' | 'partido' | 'partidoJugador' | 'evento'` y `clave` = id de la entidad
+(claves compuestas unidas con `|`, p. ej. `partidoId|jugadorId`). Al sincronizar se manda el
+estado **actual** de cada entidad pendiente (hasta 500 por POST, siempre con el grupo) y, si
+la respuesta es OK, se borran solo los `seq` que viajaron. Si responde 4xx, el lote se parte
+en mitades (en orden de `seq`) hasta aislar al culpable, que pasa a la tabla `rechazados`
+(con `status` y `motivo`; el dato sigue en su tabla) para que no trabe al resto. Un 5xx o
+la falta de red no aparta nada. Al arrancar, la app sincroniza todos los grupos con
+pendientes (`iniciarSincronizacionGlobal`), no solo el abierto. Para sumar una entidad nueva
+(p. ej. `puntuacion`): agregarla a `EntidadPendiente` en `src/datos/db.ts`, a `armarLote` en
+`src/datos/sync.ts` y al `LoteSync`.
+
+Índices Dexie: `jugadores` por `grupoId`; `partidos` por `grupoId` y `[grupoId+empezadoEn]`;
+`partidoJugadores` con clave `[partidoId+jugadorId]` e índices `partidoId`, `jugadorId`;
+`eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` y `rechazados` (versión 2)
+por `grupoId`.
+
 ## Eventos del partido
 
 El partido es una lista de eventos que solo crece:
@@ -60,6 +79,21 @@ Ver `migrations/0001_inicial.sql` y `shared/tipos.ts`: `grupos`, `jugadores`, `p
 
 Quien tiene el id del grupo puede leer y escribir en ese grupo (decisión de producto: sin
 cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoId`.
+
+- `GET /api/grupos/:grupoId` → 200 `RespuestaGrupo` (`LoteSync` con `grupo` obligatorio, en
+  camelCase y `invitado` booleano) o 404 si no existe o el id no es de 22 base62.
+- `POST /api/grupos/:grupoId/sync` → 200 `{ ok: true }`. Exige `content-type:
+  application/json` (415) y cuerpo de hasta 1 MB (413). Responde 400 `{ error }` sin escribir
+  nada si: el cuerpo no es un `LoteSync` válido (campos de más, tipos, nombres de 1 a 40/24
+  caracteres, ids, rangos; ver `shared/validacion.ts`), algo pertenece a otro grupo, el
+  grupo no existe y no viene en el lote, un partido o jugador referenciado no es del grupo,
+  o un `eventoRef` no es un evento del mismo partido. Escribe todo en un solo `db.batch()`
+  (una sentencia `INSERT ... SELECT FROM json_each(?)` por tabla, idempotente). La primera
+  sentencia del batch vuelve a verificar, dentro de la transacción, que ningún id del lote
+  esté ocupado en otro grupo/partido; si otro pedido lo ocupó después de validar, se revierte
+  todo y responde 409.
+- El cliente valida el GET con `parsearRespuestaGrupo` (mismos tipos, sin tope de elementos:
+  el historial crece sin límite).
 
 ## Puesta en marcha en Cloudflare (una vez, con OK de Pablo)
 

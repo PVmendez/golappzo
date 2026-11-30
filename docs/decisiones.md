@@ -19,6 +19,8 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-01] No se permiten dos jugadores con el mismo nombre en un grupo (sin distinguir mayúsculas, acentos ni espacios); se pide otro apodo. Dos botones iguales en el Juego llevan a goles mal cargados.
 - [US-01] El grupo y los jugadores no se renombran ni se borran en el MVP. Está en R2 (editar/fusionar) y el modelo solo agrega datos.
 - [US-01] "Compartir link" usa el menú de compartir del celular y, si no hay, copia el link. Es lo más rápido para pasarlo a WhatsApp.
+- [US-01] El hub tiene al pie un link chico "Crear otro grupo" (con un solo grupo) o "Cambiar de grupo" (con varios) que lleva a `/?nuevo`: ahí no se redirige y se ven "Tus grupos" y el formulario. Con un grupo, `/` entra directo al hub y si no no habría forma de crear un segundo grupo ni de cambiar de grupo.
+- [US-01] El contador "N jugadores" cuenta solo los habituales; los invitados se listan aparte en "Invitados" y no suman. Es el plantel fijo del grupo; los invitados van y vienen.
 - [US-03] Presente y equipo en la misma lista: casilla de presente y botones A/B; para empezar todos los presentes deben tener equipo y cada equipo al menos uno. Un solo paso de armado.
 - [US-03] Formato e intervalo de arquero arrancan con los del último partido del grupo (o Fútbol 5 y 6 min). El armado tarda menos.
 - [US-03] Intervalo de arquero configurable de 1 a 30 min; la duración queda fija en 60 min. Es lo que pidió Pablo y evita una opción más.
@@ -41,3 +43,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-11] El aviso "Puntuá a tus compañeros" aparece en el hub mientras el último partido terminó hace menos de 24 h.
 - [US-08] Tabla con PJ, G, A, Prom., ★; solo jugadores con al menos un partido terminado; desempate por asistencias, luego promedio, luego nombre. Solo cuentan partidos terminados.
 - [US-08] Promedio de estrellas = promedio de todas las puntuaciones recibidas en todos los partidos; "—" si no tiene.
+- [Técnica] Si la nube rechaza un cambio (4xx), se aparta a la tabla local `rechazados` y el resto sigue subiendo. En el MVP no se muestra en pantalla. Motivo: que un dato inválido no frene la sincronización del grupo.
+- [Técnica] El Worker detecta ids repetidos entre grupos dentro de la misma transacción y responde 409. Hay que verificar ese comportamiento contra el D1 real de Cloudflare cuando exista la base.
