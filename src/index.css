@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+
+/* Pensado para leerse al aire libre y de noche: fondo oscuro, alto contraste. */
+@theme {
+  --color-cancha: #0b0f0c;
+  --color-tiza: #f5f5f0;
+  --color-equipo-a: #22c55e;
+  --color-equipo-b: #f59e0b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-cancha);
+  color: var(--color-tiza);
+  font-family: system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Juego (US-04/US-09): "+1" que sube y se desvanece y barra de 5 s del panel de asistencia. */
+@keyframes mas-uno {
+  0% {
+    opacity: 0;
+    transform: translateY(20%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-10%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40%) scale(1);
+  }
+}
+
+@keyframes vaciar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animar-mas-uno {
+  animation: mas-uno 1500ms ease-out forwards;
+}
+
+.animar-vaciar {
+  transform-origin: left;
+  animation: vaciar 5000ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animar-mas-uno {
+    animation: none;
+  }
+}
+
+/* US-10: cartel "Cambio de arquero" que parpadea en blanco. */
+@keyframes parpadeo {
+  0%,
+  49% {
+    background-color: #fff;
+    color: #000;
+  }
+  50%,
+  100% {
+    background-color: #000;
+    color: #fff;
+  }
+}
+
+.animar-parpadeo {
+  animation: parpadeo 800ms steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animar-parpadeo {
+    animation: none;
+  }
+}
