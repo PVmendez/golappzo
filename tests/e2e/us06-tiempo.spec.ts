@@ -40,16 +40,21 @@ async function empezarPartido(page: Page, nombreGrupo: string, equipos: Record<s
   await page.goto(`/g/${grupoId}`)
   await page.getByRole('link', { name: 'Armar partido' }).or(page.getByRole('button', { name: 'Armar partido' })).click()
   await expect(page.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
-  for (const [nombre, equipo] of Object.entries(equipos)) {
+  // Paso 1 "Armar partido": presentes. Paso 2 "Equipos": A/B e "Iniciar partido".
+  for (const nombre of Object.keys(equipos)) {
     const c = page.getByRole('checkbox', { name: new RegExp(`^${escapar(nombre)}( Invitado)?$`) })
     if (!(await c.isChecked())) await c.check()
+  }
+  await page.getByRole('button', { name: 'Armar equipos' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipos' })).toBeVisible()
+  for (const [nombre, equipo] of Object.entries(equipos)) {
     await page
       .getByRole('listitem')
-      .filter({ has: c })
+      .filter({ has: page.getByText(nombre, { exact: true }) })
       .getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) })
       .click()
   }
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await page.getByRole('button', { name: 'Iniciar partido' }).click()
   const empezarIgual = page.getByRole('button', { name: 'Empezar igual' })
   if (await empezarIgual.isVisible().catch(() => false)) await empezarIgual.click()
   await expect(page).toHaveURL(RUTA_JUEGO)
@@ -324,7 +329,7 @@ test('alerta por defecto, cartel que no tapa los botones y fin del tiempo', asyn
   await page.clock.install({ time: VEINTE })
   // Dado que empezó un partido de 60 minutos sin cambiar el intervalo de arquero (6 min)
   await empezarPartido(page, 'Arquero', { Juan: 'A', Tincho: 'A', Pedro: 'B', Nico: 'B' })
-  // (tocar "Empezar partido" desbloqueó el audio)
+  // (tocar "Iniciar partido" desbloqueó el audio)
   expect((await espia<{ resumes: number; creados: number }>(page, '__audio')).creados).toBeGreaterThan(0)
   await expect(cartelArquero(page)).toHaveCount(0)
 
@@ -379,15 +384,23 @@ test('intervalo configurado', async ({ page }) => {
   await expect(page.getByText('6 min', { exact: true })).toBeVisible()
   for (let i = 0; i < 4; i++) await subir.click()
   await expect(page.getByText('10 min', { exact: true })).toBeVisible()
+  for (const nombre of ['Juan', 'Pedro']) {
+    const c = page.getByRole('checkbox', { name: new RegExp(`^${nombre}( Invitado)?$`) })
+    if (!(await c.isChecked())) await c.check()
+  }
+  await page.getByRole('button', { name: 'Armar equipos' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipos' })).toBeVisible()
   for (const [nombre, equipo] of [
     ['Juan', 'A'],
     ['Pedro', 'B'],
   ] as const) {
-    const c = page.getByRole('checkbox', { name: new RegExp(`^${nombre}( Invitado)?$`) })
-    if (!(await c.isChecked())) await c.check()
-    await page.getByRole('listitem').filter({ has: c }).getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) }).click()
+    await page
+      .getByRole('listitem')
+      .filter({ has: page.getByText(nombre, { exact: true }) })
+      .getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) })
+      .click()
   }
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await page.getByRole('button', { name: 'Iniciar partido' }).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
   await expect(contadorArquero(page)).toHaveText(/^Arquero (10:00|9:5\d)$/)
 

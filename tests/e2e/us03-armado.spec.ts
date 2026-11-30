@@ -1,5 +1,7 @@
 // US-03 (#3) Armar los dos equipos de hoy y US-02 (#2) Sumar a un invitado en segundos.
 // Corre contra `npm run dev` (Vite + Worker + D1 local). Antes: `npm run db:migrate:local`.
+// Armado en dos pasos (misma ruta): paso 1 "Armar partido" (formato, arquero, presentes,
+// invitados) → "Armar equipos" → paso 2 "Equipos" (A/B por presente) → "Iniciar partido".
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const DOCE = ['Pablo', 'Juan', 'Tincho', 'Nico', 'Lucho', 'Fede', 'Santi', 'Gonza', 'Mati', 'Rodri', 'Facu', 'Ezequiel']
@@ -39,19 +41,47 @@ function casilla(page: Page, nombre: string): Locator {
   return page.getByRole('checkbox', { name: new RegExp(`^${escapar(nombre)}( Invitado)?$`) })
 }
 
+/** Fila del paso 1 (la que tiene la casilla del jugador). */
 function fila(page: Page, nombre: string): Locator {
   return page.getByRole('listitem').filter({ has: casilla(page, nombre) })
 }
 
-async function asignar(page: Page, nombre: string, equipo: 'A' | 'B') {
-  const c = casilla(page, nombre)
-  if (!(await c.isChecked())) await c.check()
-  await fila(page, nombre).getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) }).click()
+/** Fila del paso 2 (la que tiene el nombre exacto del jugador). */
+function filaEquipo(page: Page, nombre: string): Locator {
+  return page.getByRole('listitem').filter({ has: page.getByText(nombre, { exact: true }) })
 }
 
-async function armar(page: Page, nombres: string[], enA: number) {
-  for (const [i, n] of nombres.entries()) await asignar(page, n, i < enA ? 'A' : 'B')
+function botonEquipo(page: Page, nombre: string, equipo: 'A' | 'B'): Locator {
+  return filaEquipo(page, nombre).getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) })
 }
+
+/** Paso 1: marca presentes. */
+async function marcar(page: Page, nombres: string[]) {
+  for (const n of nombres) {
+    const c = casilla(page, n)
+    if (!(await c.isChecked())) await c.check()
+  }
+}
+
+/** Paso 1 → paso 2. */
+async function armarEquipos(page: Page) {
+  await page.getByRole('button', { name: 'Armar equipos' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipos' })).toBeVisible()
+}
+
+/** Paso 2: los primeros `enA` al A y el resto al B. */
+async function asignarEquipos(page: Page, nombres: string[], enA: number) {
+  for (const [i, n] of nombres.entries()) await botonEquipo(page, n, i < enA ? 'A' : 'B').click()
+}
+
+/** Paso 1 + paso 2: marca presentes, "Armar equipos" y asigna. */
+async function armar(page: Page, nombres: string[], enA: number) {
+  await marcar(page, nombres)
+  await armarEquipos(page)
+  await asignarEquipos(page, nombres, enA)
+}
+
+const iniciar = (page: Page) => page.getByRole('button', { name: 'Iniciar partido' })
 
 function columna(page: Page, equipo: 'A' | 'B'): Locator {
   const nombre = `Equipo ${equipo}`
@@ -73,13 +103,20 @@ test('partido de 5 con 10 presentes', async ({ page }) => {
   const grupoId = await crearGrupoCon(page, 'Armado F5', DOCE)
   await abrirArmado(page, grupoId)
 
-  // Cuando marco los 10 presentes, elijo "Fútbol 5" y asigno 5 a cada equipo
+  // Cuando marco los 10 presentes, elijo "Fútbol 5", toco "Armar equipos" y asigno 5 a cada equipo
   await page.getByRole('button', { name: 'Fútbol 5' }).click()
-  await armar(page, DOCE.slice(0, 10), 5)
+  await marcar(page, DOCE.slice(0, 10))
+  await expect(page.getByText('Presentes: 10 de 10')).toBeVisible()
+  // (en el paso 1 no hay botones de equipo)
+  await expect(fila(page, 'Pablo').getByRole('button', { name: /^(Equipo )?A$/ })).toHaveCount(0)
+  await armarEquipos(page)
+  await asignarEquipos(page, DOCE.slice(0, 10), 5)
   await expect(page.getByText('Presentes: 10 · Equipo A: 5 · Equipo B: 5')).toBeVisible()
+  // (y en el paso 2 solo están los presentes)
+  await expect(page.getByText('Facu', { exact: true })).toHaveCount(0)
 
-  // Entonces puedo tocar "Empezar partido"
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  // Entonces puedo tocar "Iniciar partido"
+  await iniciar(page).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
 
   // Y la pantalla de juego muestra los 10 botones agrupados por color de equipo
@@ -99,8 +136,8 @@ test('equipos desparejos', async ({ page }) => {
   await abrirArmado(page, grupoId)
   await armar(page, DOCE.slice(0, 10), 6)
 
-  // Cuando toco "Empezar partido"
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  // Cuando toco "Iniciar partido"
+  await iniciar(page).click()
 
   // Entonces la app me avisa
   await expect(page.getByText('Los equipos tienen distinta cantidad (6 contra 4). ¿Empezar igual?')).toBeVisible()
@@ -127,7 +164,7 @@ test('intervalo de arquero configurado e intervalo por defecto', async ({ page }
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Sumar un minuto' }).click()
   await expect(page.getByText('10 min', { exact: true })).toBeVisible()
   await armar(page, ['Juan', 'Pedro'], 1)
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await iniciar(page).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
 
   // Entonces el partido queda guardado con cambio de arquero cada 10 minutos
@@ -138,12 +175,69 @@ test('falta asignar equipo', async ({ page }) => {
   // Dado que marqué 10 presentes y 1 no tiene equipo
   const grupoId = await crearGrupoCon(page, 'Sin equipo', DOCE.slice(0, 10))
   await abrirArmado(page, grupoId)
-  await armar(page, DOCE.slice(0, 9), 5)
-  await casilla(page, DOCE[9]).check()
+  await marcar(page, DOCE.slice(0, 10))
+  await armarEquipos(page)
+  await asignarEquipos(page, DOCE.slice(0, 9), 5)
 
-  // Entonces "Empezar partido" está deshabilitado y dice "Falta asignar equipo a 1 presente"
-  await expect(page.getByRole('button', { name: 'Empezar partido' })).toBeDisabled()
+  // Entonces "Iniciar partido" está deshabilitado y dice "Falta asignar equipo a 1 presente"
+  await expect(iniciar(page)).toBeDisabled()
   await expect(page.getByText('Falta asignar equipo a 1 presente')).toBeVisible()
+})
+
+test('"Armar equipos" pide al menos 2 presentes y "‹ Volver" conserva presentes y equipos', async ({ page }) => {
+  // Dado que estoy armando el partido
+  const grupoId = await crearGrupoCon(page, 'Dos pasos', ['Juan', 'Pedro', 'Tincho'])
+  await abrirArmado(page, grupoId)
+
+  // Entonces con menos de 2 presentes no puedo pasar a armar equipos
+  const armarBtn = page.getByRole('button', { name: 'Armar equipos' })
+  await expect(armarBtn).toBeDisabled()
+  await expect(page.getByText('Elegí al menos 2 jugadores')).toBeVisible()
+  await marcar(page, ['Juan'])
+  await expect(armarBtn).toBeDisabled()
+
+  // Cuando marco a dos más, armo equipos y pongo a Juan en el A
+  await marcar(page, ['Pedro', 'Tincho'])
+  await expect(armarBtn).toBeEnabled()
+  await armarEquipos(page)
+  await botonEquipo(page, 'Juan', 'A').click()
+
+  // Y toco "‹ Volver"
+  await page.getByRole('button', { name: '‹ Volver' }).click()
+
+  // Entonces vuelvo al paso 1 con los mismos presentes, sin salir de la ruta
+  await expect(page.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/g/${grupoId}/armar$`))
+  for (const n of ['Juan', 'Pedro', 'Tincho']) await expect(casilla(page, n)).toBeChecked()
+
+  // Y al volver a "Armar equipos" Juan sigue en el A
+  await armarEquipos(page)
+  await expect(botonEquipo(page, 'Juan', 'A')).toHaveAttribute('aria-pressed', 'true')
+  await expect(botonEquipo(page, 'Pedro', 'A')).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('el "atrás" del celular en el paso 2 vuelve a "Armar partido" y conserva presentes y equipos', async ({ page }) => {
+  // Dado que marqué 4 presentes, toqué "Armar equipos" y asigné los equipos
+  const grupoId = await crearGrupoCon(page, 'Atrás', ['Juan', 'Pedro', 'Tincho', 'Nico', 'Lucho'])
+  await abrirArmado(page, grupoId)
+  const vinieron = ['Juan', 'Pedro', 'Tincho', 'Nico']
+  await armar(page, vinieron, 2)
+  await expect(page.getByText('Presentes: 4 · Equipo A: 2 · Equipo B: 2')).toBeVisible()
+
+  // Cuando toco el "atrás" del celular
+  await page.goBack()
+
+  // Entonces veo "Armar partido" en la misma ruta, con los presentes marcados
+  await expect(page.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/g/${grupoId}/armar$`))
+  for (const n of vinieron) await expect(casilla(page, n)).toBeChecked()
+  await expect(casilla(page, 'Lucho')).not.toBeChecked()
+
+  // Y al volver a "Armar equipos" los equipos siguen como los dejé
+  await armarEquipos(page)
+  await expect(page.getByText('Presentes: 4 · Equipo A: 2 · Equipo B: 2')).toBeVisible()
+  for (const n of ['Juan', 'Pedro']) await expect(botonEquipo(page, n, 'A')).toHaveAttribute('aria-pressed', 'true')
+  for (const n of ['Tincho', 'Nico']) await expect(botonEquipo(page, n, 'B')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('no se arman dos partidos a la vez', async ({ page, browser, baseURL }) => {
@@ -151,7 +245,7 @@ test('no se arman dos partidos a la vez', async ({ page, browser, baseURL }) => 
   const grupoId = await crearGrupoCon(page, 'Uno a la vez', ['Juan', 'Pedro'])
   await abrirArmado(page, grupoId)
   await armar(page, ['Juan', 'Pedro'], 1)
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await iniciar(page).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
   const partidoId = page.url().match(RUTA_JUEGO)![2]
   await expect.poll(async () => (await nube(page, grupoId)).partidos.length, { timeout: 15_000 }).toBe(1)
@@ -207,9 +301,12 @@ test('el invitado vuelve otra semana', async ({ page }) => {
   await page.getByRole('button', { name: '+ Invitado' }).click()
   await page.getByRole('textbox', { name: 'Nombre del invitado' }).fill('Primo de Juan')
   await page.getByRole('button', { name: 'Agregar' }).click()
-  await asignar(page, 'Primo de Juan', 'B')
-  await asignar(page, 'Juan', 'A')
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await expect(casilla(page, 'Primo de Juan')).toBeChecked()
+  await marcar(page, ['Juan'])
+  await armarEquipos(page)
+  await botonEquipo(page, 'Primo de Juan', 'B').click()
+  await botonEquipo(page, 'Juan', 'A').click()
+  await iniciar(page).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
   // (el partido se cierra en la nube: US-07 todavía no existe, así que se cierra por sync)
   const partidoId = page.url().match(RUTA_JUEGO)![2]
@@ -251,9 +348,10 @@ test('invitado sin señal', async ({ page, context }) => {
   await page.getByRole('button', { name: '+ Invitado' }).click()
   await page.getByRole('textbox', { name: 'Nombre del invitado' }).fill('Primo de Juan')
   await page.getByRole('button', { name: 'Agregar' }).click()
-  await asignar(page, 'Primo de Juan', 'B')
+  await expect(casilla(page, 'Primo de Juan')).toBeChecked()
   await armar(page, ['Juan', 'Pedro', 'Tincho'], 2)
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await botonEquipo(page, 'Primo de Juan', 'B').click()
+  await iniciar(page).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
   await expect(page.getByText(/Sin señal · \d+ sin subir/)).toBeVisible()
 

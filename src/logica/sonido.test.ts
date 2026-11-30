@@ -71,7 +71,7 @@ describe('sonido de la alerta', () => {
   it('desbloqueo de audio al tocar: crea el contexto y lo reanuda', async () => {
     vi.stubGlobal('AudioContext', AudioContextFalso)
     const { desbloquearAudio } = await importarSonido()
-    // Cuando toco "Empezar partido" (o el primer toque en el Juego al retomar)
+    // Cuando toco "Iniciar partido" (o el primer toque en el Juego al retomar)
     desbloquearAudio()
     // Entonces el audio queda habilitado
     expect(creados).toHaveLength(1)

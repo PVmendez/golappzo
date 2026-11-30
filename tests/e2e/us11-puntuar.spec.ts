@@ -40,16 +40,21 @@ async function partidoTerminado(page: Page, nombreGrupo: string) {
   const grupoId = await crearGrupoCon(page, nombreGrupo, [...Object.keys(equipos), 'Fede'])
   await page.goto(`/g/${grupoId}`)
   await page.getByRole('link', { name: 'Armar partido' }).or(page.getByRole('button', { name: 'Armar partido' })).click()
-  for (const [nombre, equipo] of Object.entries(equipos)) {
+  // Paso 1 "Armar partido": presentes. Paso 2 "Equipos": A/B e "Iniciar partido".
+  for (const nombre of Object.keys(equipos)) {
     const c = casilla(page, nombre)
     if (!(await c.isChecked())) await c.check()
+  }
+  await page.getByRole('button', { name: 'Armar equipos' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipos' })).toBeVisible()
+  for (const [nombre, equipo] of Object.entries(equipos)) {
     await page
       .getByRole('listitem')
-      .filter({ has: c })
+      .filter({ has: page.getByText(nombre, { exact: true }) })
       .getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) })
       .click()
   }
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await page.getByRole('button', { name: 'Iniciar partido' }).click()
   await expect(page).toHaveURL(RUTA_JUEGO)
   const [, , partidoId] = page.url().match(RUTA_JUEGO)!
   await page.getByRole('button', { name: 'Terminar partido' }).click()

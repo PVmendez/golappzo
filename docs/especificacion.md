@@ -75,7 +75,7 @@ Un partido está **en curso** si `terminadoEn` es nulo. Hay a lo sumo uno por gr
 ### 0.6 Dos celulares en el mismo grupo
 
 MVP: **un solo celular marca; los demás miran.**
-- Marca el celular que tocó "Empezar partido" (guarda `golappzo:marcador:<id>`).
+- Marca el celular que tocó "Iniciar partido" (guarda `golappzo:marcador:<id>`).
 - Otro celular que abre el grupo ve en el hub el aviso del partido en curso con "Ver
   partido". La pantalla de Juego se abre en **modo solo mirar**: marcador, cronómetro y
   botones de jugadores con sus goles, pero los botones no responden, no hay "Deshacer" ni
@@ -186,26 +186,48 @@ emoji por jugador (R2).
 
 ## US-03 (#3) Armar los dos equipos de hoy
 
-### Pantalla Armado `/g/:grupoId/armar`
+El armado tiene dos pasos en la misma ruta (pedido de Pablo): primero se arma el partido
+(quiénes vinieron y cómo se juega) y después, antes de iniciar, se arman los equipos.
+
+### Pantalla Armado `/g/:grupoId/armar`, Paso 1 "Armar partido"
 - Título "Armar partido".
 - Selector de formato (dos botones): "Fútbol 5" / "Fútbol 7". Por defecto el formato del
   último partido del grupo; si no hay, "Fútbol 5". Debajo, texto "10 jugadores" o "14
   jugadores" (informativo).
 - Fila "Cambio de arquero cada" [−] "6 min" [+]. Rango 1 a 30, por defecto el del último
   partido del grupo o 6.
-- Resumen fijo arriba de la lista: "Presentes: 10 · Equipo A: 5 · Equipo B: 5".
+- Resumen fijo arriba de la lista: "Presentes: 8 de 10" (presentes / jugadores que pide el
+  formato: 10 en Fútbol 5, 14 en Fútbol 7).
 - Botón "+ Invitado" (US-02).
 - Lista de jugadores del grupo: habituales en orden alfabético y después "Invitados
-  anteriores" (invitados de otros partidos). Cada fila: casilla de presente + nombre; si
-  está presente, a la derecha dos botones "A" y "B" con el color del equipo (tocar el
-  elegido otra vez lo deja sin equipo). Desmarcar presente le saca el equipo.
-- Botón fijo abajo "Empezar partido". Deshabilitado, con el motivo debajo, si:
+  anteriores" (invitados de otros partidos). Cada fila: casilla de presente + nombre (toda
+  la fila es tocable). En este paso no hay botones A/B.
+- Botón fijo abajo "Armar equipos". Deshabilitado con menos de 2 presentes, con el motivo
+  debajo: "Elegí al menos 2 jugadores". Al tocarlo pasa al Paso 2 sin cambiar de ruta.
+
+### Pantalla Armado, Paso 2 "Equipos"
+- Título "Equipos". Arriba a la izquierda, botón "‹ Volver": vuelve al Paso 1 conservando
+  formato, intervalo, presentes y los equipos ya asignados. El "atrás" del celular hace lo
+  mismo.
+- Debajo del título, línea chica de recordatorio: "Fútbol 5 · Arquero cada 6 min".
+- Resumen fijo arriba de la lista: "Presentes: 10 · Equipo A: 5 · Equipo B: 5".
+- Lista solo con los presentes, en el mismo orden del Paso 1. Cada fila: nombre (y
+  etiqueta "Invitado" si corresponde) y a la derecha dos botones "A" y "B" con el color del
+  equipo (tocar el elegido otra vez lo deja sin equipo).
+- Botón fijo abajo "Iniciar partido". Deshabilitado, con el motivo debajo, si:
   - no hay al menos un jugador en cada equipo: "Asigná al menos un jugador a cada equipo";
   - hay presentes sin equipo: "Falta asignar equipo a N presentes" (con 1: "Falta asignar
     equipo a 1 presente").
-- Si los equipos tienen distinta cantidad, al tocar "Empezar partido" aparece el diálogo
+- Si los equipos tienen distinta cantidad, al tocar "Iniciar partido" aparece el diálogo
   "Los equipos tienen distinta cantidad (6 contra 4). ¿Empezar igual?" con "Empezar igual" /
   "Volver".
+- Si al volver al Paso 1 se desmarca a un presente, pierde su equipo; si se marca uno
+  nuevo, llega al Paso 2 sin equipo.
+
+### Ambos pasos
+- El paso actual y lo elegido viven en el estado de la pantalla (no se guardan): si se sale
+  del armado o se cierra la app antes de "Iniciar partido", no queda nada y se arranca de
+  nuevo desde el Paso 1. No hay partido hasta tocar "Iniciar partido".
 - Si ya hay un partido en curso en el grupo, la ruta redirige al hub (ahí está "Volver al
   partido" / "Ver partido").
 
@@ -215,33 +237,66 @@ emoji por jugador (R2).
   "Ver partido" (si no).
 
 ### Flujo
-1. Hub → "Armar partido" → marca presentes y asigna A/B → elige formato e intervalo.
-2. "Empezar partido" (con diálogo si están desparejos) → se crea el partido, este celular
+1. Hub → "Armar partido" → Paso 1: elige formato e intervalo, agrega invitados si hace
+   falta y marca presentes → "Armar equipos".
+2. Paso 2: asigna A/B a cada presente (puede ir y volver con "‹ Volver" sin perder nada).
+3. "Iniciar partido" (con diálogo si están desparejos) → se crea el partido, este celular
    queda como marcador, se desbloquea el audio (US-10) y se navega al Juego.
 
 ### Datos
 - Lee jugadores del grupo y el último partido (para formato e intervalo por defecto).
-- Escribe `Partido { id, grupoId, formato, duracionMin: 60, cambioArqueroMin, empezadoEn:
-  ahora, terminadoEn: null }` y un `PartidoJugador { partidoId, jugadorId, equipo }` por
-  presente → IndexedDB + `pendientes`. `golappzo:marcador:<partidoId>` = 1.
+- Escribe recién al tocar "Iniciar partido": `Partido { id, grupoId, formato, duracionMin:
+  60, cambioArqueroMin, empezadoEn: ahora, terminadoEn: null }` y un `PartidoJugador {
+  partidoId, jugadorId, equipo }` por presente → IndexedDB + `pendientes`.
+  `golappzo:marcador:<partidoId>` = 1. Los invitados nuevos se escriben al agregarlos
+  (US-02).
 
 ### Criterios de aceptación
 ```gherkin
 Escenario: partido de 5 con 10 presentes
   Dado que tengo 12 jugadores en el grupo y vinieron 10
-  Cuando marco los 10 presentes, elijo "Fútbol 5" y asigno 5 a cada equipo
-  Entonces puedo tocar "Empezar partido"
+  Cuando marco los 10 presentes, elijo "Fútbol 5" y toco "Armar equipos"
+  Y asigno 5 a cada equipo
+  Entonces puedo tocar "Iniciar partido"
   Y la pantalla de juego muestra los 10 botones agrupados por color de equipo
+
+Escenario: primero el partido, después los equipos
+  Dado que estoy en "Armar partido"
+  Entonces veo formato, cambio de arquero, "+ Invitado" y la lista con casillas de presente
+  Y no veo botones "A" ni "B" ni "Iniciar partido"
+  Y el resumen dice "Presentes: 0 de 10" (con Fútbol 5)
+
+Escenario: no se arman equipos con menos de 2
+  Dado que marqué 1 presente
+  Entonces "Armar equipos" está deshabilitado y dice "Elegí al menos 2 jugadores"
+
+Escenario: el paso de equipos muestra solo a los presentes
+  Dado que marqué 10 presentes de 12
+  Cuando toco "Armar equipos"
+  Entonces veo "Equipos" con solo esos 10 jugadores, cada uno con botones "A" y "B"
+  Y el resumen dice "Presentes: 10 · Equipo A: 0 · Equipo B: 0"
+
+Escenario: volver conserva todo
+  Dado que estoy en "Equipos" con 3 jugadores asignados
+  Cuando toco "‹ Volver"
+  Entonces veo "Armar partido" con el mismo formato, intervalo y presentes
+  Y si toco "Armar equipos" los 3 siguen con su equipo
+
+Escenario: desmarcar a alguien después de asignarlo
+  Dado que "Juan" estaba en el Equipo A
+  Cuando vuelvo a "Armar partido", lo desmarco y toco "Armar equipos"
+  Entonces "Juan" no aparece y el Equipo A tiene uno menos
 
 Escenario: equipos desparejos
   Dado que asigné 6 jugadores al Equipo A y 4 al B
-  Cuando toco "Empezar partido"
+  Cuando toco "Iniciar partido"
   Entonces la app me avisa "Los equipos tienen distinta cantidad (6 contra 4). ¿Empezar igual?"
   Y si toco "Empezar igual" empieza el partido
+  Y si toco "Volver" sigo en "Equipos" con todo como estaba
 
 Escenario: intervalo de arquero configurado
   Dado que estoy armando el partido
-  Cuando pongo el cambio de arquero en 10 min y empiezo el partido
+  Cuando pongo el cambio de arquero en 10 min, armo los equipos e inicio el partido
   Entonces el partido queda guardado con cambio de arquero cada 10 minutos
 
 Escenario: intervalo por defecto
@@ -250,8 +305,13 @@ Escenario: intervalo por defecto
   Entonces el cambio de arquero dice "6 min" y el formato es "Fútbol 5"
 
 Escenario: falta asignar equipo
-  Dado que marqué 10 presentes y 1 no tiene equipo
-  Entonces "Empezar partido" está deshabilitado y dice "Falta asignar equipo a 1 presente"
+  Dado que marqué 10 presentes, toqué "Armar equipos" y 1 no tiene equipo
+  Entonces "Iniciar partido" está deshabilitado y dice "Falta asignar equipo a 1 presente"
+
+Escenario: no se guarda nada antes de iniciar
+  Dado que estoy en "Equipos" con los equipos armados
+  Cuando salgo del armado sin tocar "Iniciar partido"
+  Entonces no hay partido en curso y "Armar partido" arranca de nuevo en el primer paso
 
 Escenario: no se arman dos partidos a la vez
   Dado que hay un partido en curso en el grupo
@@ -261,7 +321,7 @@ Escenario: no se arman dos partidos a la vez
 
 ### Fuera de alcance
 Equipos parejos automáticos o al azar (R2); cambiar a alguien de equipo con el partido
-empezado (R2); duración distinta de 60 min.
+empezado (R2); duración distinta de 60 min; guardar un armado a medias.
 
 ---
 
@@ -506,7 +566,7 @@ Asistencia de un rival; cambiar la asistencia después.
 - Alerta: cartel "Cambio de arquero" en letras grandes que tapa el área del marcador
   (nunca los botones de jugadores ni "Deshacer"), parpadeando en blanco; sonido de tres pitidos (Web
   Audio) y vibración `[300, 150, 300]`. Se va solo a los 10 s o al tocarlo.
-- El audio se desbloquea con el toque de "Empezar partido" (y con el primer toque en el
+- El audio se desbloquea con el toque de "Iniciar partido" (y con el primer toque en el
   Juego al retomar), por la restricción de iOS.
 - Si la app estaba cerrada o en segundo plano cuando tocaba el cambio: al volver se muestra
   la alerta solo si el cambio fue hace menos de 60 s; si no, se omite.

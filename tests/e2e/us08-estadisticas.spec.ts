@@ -39,21 +39,23 @@ async function armarYEmpezar(page: Page, grupoId: string, equipos: Record<string
   await page.goto(`/g/${grupoId}`)
   await page.getByRole('link', { name: 'Armar partido' }).or(page.getByRole('button', { name: 'Armar partido' })).click()
   await expect(page.getByRole('heading', { name: 'Armar partido' })).toBeVisible()
+  // Paso 1 "Armar partido": presentes (los demás ausentes). Paso 2 "Equipos": A/B e "Iniciar partido".
   for (const nombre of todos) {
     const c = casilla(page, nombre)
-    const equipo = equipos[nombre]
-    if (!equipo) {
+    if (!equipos[nombre]) {
       if (await c.isChecked()) await c.uncheck()
-      continue
-    }
-    if (!(await c.isChecked())) await c.check()
+    } else if (!(await c.isChecked())) await c.check()
+  }
+  await page.getByRole('button', { name: 'Armar equipos' }).click()
+  await expect(page.getByRole('heading', { name: 'Equipos' })).toBeVisible()
+  for (const [nombre, equipo] of Object.entries(equipos)) {
     await page
       .getByRole('listitem')
-      .filter({ has: c })
+      .filter({ has: page.getByText(nombre, { exact: true }) })
       .getByRole('button', { name: new RegExp(`^(Equipo )?${equipo}$`) })
       .click()
   }
-  await page.getByRole('button', { name: 'Empezar partido' }).click()
+  await page.getByRole('button', { name: 'Iniciar partido' }).click()
   const empezarIgual = page.getByRole('button', { name: 'Empezar igual' })
   if (await empezarIgual.isVisible().catch(() => false)) await empezarIgual.click()
   await expect(page).toHaveURL(RUTA_JUEGO)

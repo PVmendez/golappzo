@@ -1,5 +1,5 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import type { Equipo, Formato, Jugador } from '../../shared/tipos'
 import { LIMITES } from '../../shared/validacion'
 import { agregarJugador, JugadorRepetidoError } from '../datos/grupos'
@@ -14,8 +14,11 @@ import {
   avisoDesparejos,
   elegirEquipo,
   equiposParaEmpezar,
+  motivoNoArmarEquipos,
   motivoNoEmpezar,
+  textoConfiguracion,
   textoJugadoresFormato,
+  textoPresentes,
   textoResumen,
   valoresIniciales,
   type Asignacion,
@@ -24,7 +27,13 @@ import { avisoNombreRepetido, separarJugadores } from '../logica/jugadores'
 import { desbloquearAudio } from '../logica/sonido'
 import { useGrupoCargado } from './CargaGrupo'
 
-/** Armado del partido `/g/:grupoId/armar` (US-03) con alta de invitados (US-02). */
+/** Clases del botón principal fijo abajo: al menos 1/7 del alto de pantalla (se toca apurado). */
+const botonPrincipalGrande = `${botonPrincipal} min-h-[max(4rem,calc(100dvh/7))]`
+
+/**
+ * Armado del partido `/g/:grupoId/armar` (US-03) con alta de invitados (US-02), en dos pasos
+ * sobre la misma ruta: 1) "Armar partido" (formato, arquero, presentes) y 2) "Equipos" (A/B).
+ */
 export function Armado() {
   const grupo = useGrupoCargado()
   const navigate = useNavigate()
@@ -32,6 +41,11 @@ export function Armado() {
   const ultimo = useUltimoPartido(grupo.id)
   const enCurso = usePartidoEnCurso(grupo.id)
 
+  // El paso va en la URL (`?paso=equipos`) para que el "atrás" del celular vuelva al paso 1.
+  const [params] = useSearchParams()
+  const pideEquipos = params.get('paso') === 'equipos'
+  /** true si el paso 2 se abrió con un push propio: "‹ Volver" puede ser un navigate(-1). */
+  const empujoPaso2 = useRef(false)
   // null = todavía no se tocó: vale lo del último partido (que puede llegar un poco después).
   const [formatoElegido, setFormato] = useState<Formato | null>(null)
   const [cambioElegido, setCambio] = useState<number | null>(null)
@@ -43,11 +57,40 @@ export function Armado() {
   /** Invitados agregados en esta pantalla, el último primero. */
   const [nuevos, setNuevos] = useState<Jugador[]>([])
   const [confirmando, setConfirmando] = useState<string | null>(null)
-  /** true desde que se toca "Empezar": el partido que crea esta pantalla no dispara la redirección. */
+  /** true desde que se toca "Iniciar": el partido que crea esta pantalla no dispara la redirección. */
   const [empezando, setEmpezando] = useState(false)
   /** Guarda síncrona: dos toques seguidos antes del re-render no crean dos partidos. */
   const empezandoRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * Juego al que se va tras iniciar cuando el paso 2 lo abrió esta pantalla: primero se vuelve
+   * (navigate(-1)) a `/armar` y recién ahí se reemplaza esa entrada por el Juego, así el historial
+   * queda hub → Juego y el "atrás" desde el Juego vuelve al hub.
+   */
+  const [saliendoA, setSaliendoA] = useState<string | null>(null)
+
+  const puedeArmarEquipos = motivoNoArmarEquipos(asignacion) === null
+  // Entrar directo con `?paso=equipos` (recarga, adelante) sin presentes suficientes muestra el paso 1.
+  const paso = saliendoA || (pideEquipos && puedeArmarEquipos) ? 'equipos' : 'partido'
+
+  // La URL no puede quedar diciendo `equipos` mientras se muestra el paso 1: si no, al marcar el
+  // 2º presente la pantalla saltaría sola a "Equipos".
+  useEffect(() => {
+    if (pideEquipos && !puedeArmarEquipos && !saliendoA) navigate({ search: '' }, { replace: true })
+  }, [pideEquipos, puedeArmarEquipos, saliendoA, navigate])
+
+  // Al volver al paso 1 (atrás del celular o "‹ Volver") no queda el diálogo ni el error del paso 2.
+  useEffect(() => {
+    if (paso === 'partido') {
+      setConfirmando(null)
+      setError(null)
+    }
+  }, [paso])
+
+  // Ya se volvió a `/armar` tras iniciar: se reemplaza esa entrada por el Juego.
+  useEffect(() => {
+    if (saliendoA && !pideEquipos) navigate(saliendoA, { replace: true })
+  }, [saliendoA, pideEquipos, navigate])
 
   // Ya hay un partido en curso (de antes de entrar o de otro celular): al hub.
   if (enCurso && !empezando) return <Navigate to={`/g/${grupo.id}`} replace />
@@ -60,7 +103,23 @@ export function Armado() {
 
   const idsNuevos = new Set(nuevos.map((j) => j.id))
   const { habituales, invitados } = separarJugadores((jugadores ?? []).filter((j) => !idsNuevos.has(j.id)))
-  const motivo = motivoNoEmpezar(asignacion)
+
+  function irAEquipos() {
+    if (motivoNoArmarEquipos(asignacion)) return
+    setError(null)
+    empujoPaso2.current = true
+    navigate({ search: '?paso=equipos' })
+    document.scrollingElement?.scrollTo?.({ top: 0 })
+  }
+
+  function volverAPartido() {
+    setError(null)
+    setConfirmando(null)
+    if (empujoPaso2.current) navigate(-1)
+    else navigate({ search: '' }, { replace: true })
+    empujoPaso2.current = false
+    document.scrollingElement?.scrollTo?.({ top: 0 })
+  }
 
   async function empezar() {
     if (empezandoRef.current) return
@@ -76,17 +135,21 @@ export function Armado() {
         cambioArqueroMin,
         equipos: equiposParaEmpezar(asignacion),
       })
-      navigate(`/g/${grupo.id}/partido/${partido.id}`, { replace: true })
+      const destino = `/g/${grupo.id}/partido/${partido.id}`
+      if (empujoPaso2.current && pideEquipos) {
+        setSaliendoA(destino)
+        navigate(-1)
+      } else navigate(destino, { replace: true })
     } catch (e) {
       empezandoRef.current = false
       setEmpezando(false)
       if (e instanceof PartidoEnCursoError) navigate(`/g/${grupo.id}`, { replace: true })
-      else setError('No pudimos empezar el partido. Probá de nuevo.')
+      else setError('No pudimos iniciar el partido. Probá de nuevo.')
     }
   }
 
-  function tocarEmpezar() {
-    if (motivo || empezando || empezandoRef.current) return
+  function tocarIniciar() {
+    if (motivoNoEmpezar(asignacion) || empezando || empezandoRef.current) return
     // iOS solo habilita el audio tras un toque: así suenan las alertas de arquero y de tiempo (US-10).
     void desbloquearAudio()
     const aviso = avisoDesparejos(asignacion)
@@ -99,14 +162,58 @@ export function Armado() {
     setAsignacion((a) => ({ ...a, [jugador.id]: null }))
   }
 
+  if (paso === 'equipos') {
+    const motivo = motivoNoEmpezar(asignacion)
+    const presentes = [...nuevos, ...habituales, ...invitados].filter((j) => j.id in asignacion)
+    return (
+      <div className="flex min-h-full flex-col">
+        <BarraSuperior grupoId={grupo.id} nombreGrupo={grupo.nombre} onVolver={volverAPartido} />
+        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-5 pt-6">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-4xl font-black">Equipos</h1>
+            <p className="text-xl font-semibold opacity-80">{textoConfiguracion(formato, cambioArqueroMin)}</p>
+          </div>
+          <Resumen texto={textoResumen(asignacion)} />
+          <ul className="flex flex-col gap-2">
+            {presentes.map((j) => (
+              <FilaEquipo
+                key={j.id}
+                jugador={j}
+                equipo={asignacion[j.id] ?? null}
+                onEquipo={(eq) => setAsignacion((a) => elegirEquipo(a, j.id, eq))}
+              />
+            ))}
+          </ul>
+          <PieAccion
+            texto="Iniciar partido"
+            onClick={tocarIniciar}
+            disabled={motivo !== null || empezando}
+            motivo={motivo}
+            error={error}
+          />
+        </main>
+
+        {confirmando && (
+          <DialogoDesparejos
+            texto={confirmando}
+            onEmpezar={() => {
+              void desbloquearAudio()
+              void empezar()
+            }}
+            onVolver={() => setConfirmando(null)}
+          />
+        )}
+      </div>
+    )
+  }
+
+  const motivo = motivoNoArmarEquipos(asignacion)
   const fila = (j: Jugador) => (
-    <FilaJugador
+    <FilaPresente
       key={j.id}
       jugador={j}
       presente={j.id in asignacion}
-      equipo={asignacion[j.id] ?? null}
       onPresente={() => setAsignacion((a) => alternarPresente(a, j.id))}
-      onEquipo={(eq) => setAsignacion((a) => elegirEquipo(a, j.id, eq))}
     />
   )
 
@@ -154,12 +261,7 @@ export function Armado() {
           </div>
         </div>
 
-        <p
-          aria-live="polite"
-          className="sticky top-0 z-10 -mx-5 bg-cancha px-5 py-3 text-center text-xl font-black"
-        >
-          {textoResumen(asignacion)}
-        </p>
+        <Resumen texto={textoPresentes(asignacion, formato)} />
 
         <FilaInvitado grupoId={grupo.id} onAgregado={invitadoAgregado} />
 
@@ -177,25 +279,52 @@ export function Armado() {
           </section>
         )}
 
-        <div className="sticky bottom-0 z-10 mt-auto -mx-5 flex flex-col gap-2 bg-cancha px-5 pt-3 pb-4">
-          <button type="button" onClick={tocarEmpezar} disabled={motivo !== null || empezando} className={botonPrincipal}>
-            Empezar partido
-          </button>
-          {motivo && <p className="text-center text-lg font-semibold text-equipo-b">{motivo}</p>}
-          {error && (
-            <p role="alert" className="text-center text-lg font-semibold text-equipo-b">
-              {error}
-            </p>
-          )}
-        </div>
+        <PieAccion texto="Armar equipos" onClick={irAEquipos} disabled={motivo !== null} motivo={motivo} />
       </main>
-
-      {confirmando && <DialogoDesparejos texto={confirmando} onEmpezar={() => {
-            void desbloquearAudio()
-            void empezar()
-          }} onVolver={() => setConfirmando(null)} />}
     </div>
   )
+}
+
+/** Resumen fijo arriba mientras se scrollea la lista. */
+function Resumen({ texto }: { texto: string }) {
+  return (
+    <p aria-live="polite" className="sticky top-0 z-10 -mx-5 bg-cancha px-5 py-3 text-center text-xl font-black">
+      {texto}
+    </p>
+  )
+}
+
+/** Botón principal fijo abajo, con el motivo por el que está bloqueado (y el error, si hubo). */
+function PieAccion({
+  texto,
+  onClick,
+  disabled,
+  motivo,
+  error = null,
+}: {
+  texto: string
+  onClick: () => void
+  disabled: boolean
+  motivo: string | null
+  error?: string | null
+}) {
+  return (
+    <div className="sticky bottom-0 z-10 mt-auto -mx-5 flex flex-col gap-2 bg-cancha px-5 pt-3 pb-4">
+      <button type="button" onClick={onClick} disabled={disabled} className={botonPrincipalGrande}>
+        {texto}
+      </button>
+      {motivo && <p className="text-center text-lg font-semibold text-equipo-b">{motivo}</p>}
+      {error && (
+        <p role="alert" className="text-center text-lg font-semibold text-equipo-b">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function CartelInvitado() {
+  return <span className="shrink-0 rounded-full border border-tiza/50 px-2 py-0.5 text-sm font-bold">Invitado</span>
 }
 
 function BotonPaso({
@@ -227,42 +356,48 @@ const colorEquipo: Record<Equipo, { activo: string; inactivo: string }> = {
   B: { activo: 'bg-equipo-b text-cancha border-equipo-b', inactivo: 'border-equipo-b text-equipo-b' },
 }
 
-function FilaJugador({
+/** Paso 1: casilla de presente (toda la fila es tocable). */
+function FilaPresente({ jugador, presente, onPresente }: { jugador: Jugador; presente: boolean; onPresente: () => void }) {
+  return (
+    <li className={`flex min-h-16 items-center rounded-2xl ${presente ? 'bg-tiza/15' : 'bg-tiza/5'}`}>
+      <label className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 px-4">
+        <input type="checkbox" checked={presente} onChange={onPresente} className="size-7 shrink-0 accent-equipo-a" />
+        <span className="min-w-0 truncate text-xl font-semibold">{jugador.nombre}</span>{' '}
+        {jugador.invitado && <CartelInvitado />}
+      </label>
+    </li>
+  )
+}
+
+/** Paso 2: nombre y botones A/B; tocar el equipo elegido otra vez lo deja sin equipo. */
+function FilaEquipo({
   jugador,
-  presente,
   equipo,
-  onPresente,
   onEquipo,
 }: {
   jugador: Jugador
-  presente: boolean
   equipo: Equipo | null
-  onPresente: () => void
   onEquipo: (equipo: Equipo) => void
 }) {
   return (
-    <li className={`flex min-h-16 items-center gap-2 rounded-2xl pr-2 ${presente ? 'bg-tiza/15' : 'bg-tiza/5'}`}>
-      <label className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 pl-4">
-        <input type="checkbox" checked={presente} onChange={onPresente} className="size-7 shrink-0 accent-equipo-a" />
-        <span className="min-w-0 truncate text-xl font-semibold">{jugador.nombre}</span>{' '}
-        {jugador.invitado && (
-          <span className="shrink-0 rounded-full border border-tiza/50 px-2 py-0.5 text-sm font-bold">Invitado</span>
-        )}
-      </label>
-      {presente &&
-        (['A', 'B'] as const).map((eq) => (
+    <li className="flex min-h-16 items-center gap-2 rounded-2xl bg-tiza/10 py-1 pr-2 pl-4">
+      <span className="min-w-0 truncate text-xl font-semibold">{jugador.nombre}</span>
+      {jugador.invitado && <CartelInvitado />}
+      <div className="ml-auto flex shrink-0 gap-2">
+        {(['A', 'B'] as const).map((eq) => (
           <button
             key={eq}
             type="button"
             aria-pressed={equipo === eq}
             onClick={() => onEquipo(eq)}
-            className={`size-14 shrink-0 rounded-xl border-2 text-2xl font-black ${
+            className={`h-14 w-16 rounded-xl border-2 text-2xl font-black sm:w-20 ${
               equipo === eq ? colorEquipo[eq].activo : colorEquipo[eq].inactivo
             }`}
           >
             {eq}
           </button>
         ))}
+      </div>
     </li>
   )
 }

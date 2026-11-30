@@ -1,6 +1,6 @@
 // US-10 (#10) y US-06 (#6): sonido de las alertas con Web Audio (sin archivos, anda offline).
 // iOS solo deja arrancar el AudioContext después de un gesto: por eso `desbloquearAudio()` se
-// llama al tocar "Empezar partido" y con el primer toque en el Juego. Nada de esto tira: si no
+// llama al tocar "Iniciar partido" y con el primer toque en el Juego. Nada de esto tira: si no
 // hay audio, quedan el cartel y la vibración.
 
 type ConstructorAudio = new () => AudioContext
