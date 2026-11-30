@@ -27,7 +27,20 @@ acá.
 | `tester`      | Pasa el Gherkin de la historia a tests que fallan antes de implementar   | `**/*.test.ts(x)`, `tests/`               |
 | `datos-sync`  | Modelo, D1, Worker/API, IndexedDB, cola offline y sincronización         | `worker/`, `migrations/`, `shared/`, `src/datos/` |
 | `frontend-dev`| Pantallas, componentes, interacción táctil, PWA                          | `src/` (menos `src/datos/`), `index.html`, `public/` |
+| `pm`          | Especifica historias, toma decisiones menores, acepta lo construido      | `docs/especificacion.md`, `docs/decisiones.md` |
 | `reviewer`    | Revisa el diff contra criterios, arquitectura y este archivo. Solo lee.  | ninguno                                   |
+
+## Modo autónomo (pedido por Pablo)
+
+Pablo no quiere aprobar ni revisar nada en el medio: revisa al final. Por eso:
+- No se pregunta a Pablo durante el desarrollo. Las dudas de producto las resuelve `pm` y
+  quedan en `docs/decisiones.md`; las técnicas las resuelve el orquestador y también se
+  anotan ahí si cambian algo visible o el modelo de datos.
+- Las historias se encadenan en la rama de integración `mvp`: cada historia sale de `mvp`
+  en su rama `us-XX-...`, y cuando pasa checks, reviewer y aceptación del PM se mergea a
+  `mvp` (merge local, sin PR intermedio). Al terminar todas, un único PR `mvp` → `main`.
+- Lo único que espera a Pablo: crear recursos en su cuenta de Cloudflare (base D1 remota,
+  deploy). Mientras tanto se trabaja con D1 local de Wrangler.
 
 ## Flujo por historia (`/siguiente-historia`)
 
@@ -35,8 +48,9 @@ acá.
    `historia` y cuyas dependencias (línea "Depende de" del issue) ya están cerradas, o la
    que pida Pablo. Orden esperado del MVP: #1, #3, #2, #4, #5, #6, #9, #10, #7, #12, #8.
    Leer el issue completo y su sección en `docs/producto.md`.
-2. **Rama.** Desde `main` actualizado: `us-XX-descripcion-corta`.
-3. **Planear.** Escribir en el chat un plan corto: tareas, qué subagente hace cada una,
+2. **Rama.** Desde `mvp` actualizado: `us-XX-descripcion-corta`.
+3. **Especificar.** Si la historia no está en `docs/especificacion.md`, pedírsela a `pm`.
+   **Planear:** escribir en el chat un plan corto: tareas, qué subagente hace cada una,
    qué archivos toca y si cambia el contrato de `shared/tipos.ts` o la API.
 4. **Tests primero.** `tester` escribe los tests de aceptación a partir del Gherkin
    (unitarios con Vitest y, si la historia es de interacción, un e2e con Playwright).
@@ -49,12 +63,15 @@ acá.
    también `npm run e2e`. Si algo falla, devolverlo al subagente que corresponda con la
    salida del error.
 7. **Revisar.** `reviewer` revisa el diff completo. Lo que marque como bloqueante vuelve
-   al subagente. Máximo 2 vueltas de revisión; si sigue trabado, parar y preguntar a Pablo.
-8. **PR.** Commit(s) claros, push, PR con `Closes #N`, checklist de escenarios Gherkin
-   cubiertos y cómo probarlo en el celular. **Nunca mergear**: mergea Pablo.
+   al subagente. Máximo 2 vueltas de revisión; si sigue trabado, decidir, anotarlo en
+   `docs/decisiones.md` y seguir.
+8. **Aceptar.** `pm` en modo aceptación. Si rechaza, vuelve al subagente.
+9. **Integrar.** Commit(s) claros que mencionen `#N`, merge a `mvp` y push. El PR final
+   `mvp` → `main` lleva `Closes #N` de todas las historias. **Nunca mergear a `main`**:
+   eso lo hace Pablo.
 
-Una historia por PR. Si una historia resulta muy grande, proponer partirla antes de
-seguir.
+Una historia por rama. Si una historia resulta muy grande, partirla y anotarlo en
+`docs/decisiones.md`.
 
 ## Reglas del producto que no se negocian
 
