@@ -299,7 +299,9 @@ describe('celular que marca (spec 0.2)', () => {
     expect(esteCelularMarca('otro')).toBe(false)
   })
 
-  it('sin localStorage (modo privado) no rompe: no marca y no tira error', () => {
+  // Cambió con US-04: antes "no marca"; ahora hay respaldo en memoria para que el celular que
+  // empezó el partido pueda registrar goles aunque localStorage falle (src/datos/marcador.test.ts).
+  it('sin localStorage (modo privado) no rompe: no tira error y recuerda en memoria mientras la app está abierta', () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError')
     })
@@ -307,8 +309,9 @@ describe('celular que marca (spec 0.2)', () => {
       throw new Error('QuotaExceededError')
     })
     try {
-      expect(() => marcarEsteCelular('abc')).not.toThrow()
-      expect(esteCelularMarca('abc')).toBe(false)
+      expect(() => marcarEsteCelular('sin-storage')).not.toThrow()
+      expect(esteCelularMarca('sin-storage')).toBe(true)
+      expect(esteCelularMarca('otro-sin-storage')).toBe(false)
     } finally {
       getItem.mockRestore()
       setItem.mockRestore()

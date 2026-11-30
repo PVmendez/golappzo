@@ -1,14 +1,28 @@
 // Hooks reactivos para la UI. Leen de IndexedDB y se actualizan solos cuando cambian los datos.
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import type { Equipo, Grupo, Id, Jugador, Partido } from '../../shared/tipos'
-import { iniciarSincronizacion, iniciarSincronizacionGlobal, type OpcionesSincronizacion } from './sincronizacion'
+import {
+  asistenciasPorJugador,
+  calcularMarcador,
+  compararEventos,
+  golesPorJugador,
+  ultimoGolVigente,
+  type Marcador,
+} from '../../shared/marcador'
+import type { Equipo, Evento, Grupo, Id, Jugador, Partido } from '../../shared/tipos'
+import {
+  iniciarSincronizacion,
+  iniciarSincronizacionGlobal,
+  preferirIntervaloSync,
+  type OpcionesSincronizacion,
+} from './sincronizacion'
 import { db } from './db'
 import { ordenarJugadores } from './grupos'
 import { partidoEnCurso, ultimoPartido } from './partidos'
 import { listarMisGrupos, registrarGrupo, suscribirMisGrupos, type MiGrupo } from './misGrupos'
 import { hayRed, suscribirRed } from './red'
-import { descargarGrupo } from './sync'
+import { useEsteCelularMarca } from './marcador'
+import { descargarGrupo, type OpcionesRed } from './sync'
 
 /** undefined mientras lee IndexedDB; null si el grupo no está en este celular. */
 export function useGrupo(grupoId: Id | undefined): Grupo | null | undefined {
@@ -178,4 +192,122 @@ export function useJugadoresDelPartido(partidoId: Id | undefined): JugadorDelPar
     })
     return ordenarJugadores(resultado)
   }, [partidoId])
+}
+
+async function leerEventos(partidoId: Id): Promise<Evento[]> {
+  const eventos = await db.eventos
+    .where('[partidoId+creadoEn]')
+    .between([partidoId, -Infinity], [partidoId, Infinity])
+    .toArray()
+  return eventos.sort(compararEventos)
+}
+
+/** Todos los eventos del partido (incluidos deshacer) por creadoEn. undefined mientras carga. */
+export function useEventos(partidoId: Id | undefined): Evento[] | undefined {
+  return useLiveQuery(async () => (partidoId ? leerEventos(partidoId) : []), [partidoId])
+}
+
+/** Marcador { A, B } del partido desde IndexedDB, reactivo. undefined mientras carga. */
+export function useMarcador(partidoId: Id | undefined): Marcador | undefined {
+  return useLiveQuery(async () => {
+    if (!partidoId) return { A: 0, B: 0 }
+    const [eventos, pjs] = await Promise.all([
+      leerEventos(partidoId),
+      db.partidoJugadores.where('partidoId').equals(partidoId).toArray(),
+    ])
+    return calcularMarcador(eventos, pjs)
+  }, [partidoId])
+}
+
+export interface EstadoJuego {
+  marcador: Marcador
+  /** jugadorId → goles vigentes en este partido (contador "· 2" del botón). */
+  goles: Record<Id, number>
+  /** jugadorId → asistencias vigentes en este partido. */
+  asistencias: Record<Id, number>
+  /** El gol que anula "Deshacer" (para "Deshacer gol de <nombre>"), o null → botón deshabilitado. */
+  ultimoGol: Evento | null
+}
+
+/** Todo lo que la pantalla de Juego deriva de los eventos, en una sola consulta reactiva. */
+export function useEstadoJuego(partidoId: Id | undefined): EstadoJuego | undefined {
+  return useLiveQuery(async () => {
+    const [eventos, pjs] = partidoId
+      ? await Promise.all([leerEventos(partidoId), db.partidoJugadores.where('partidoId').equals(partidoId).toArray()])
+      : [[], []]
+    return {
+      marcador: calcularMarcador(eventos, pjs),
+      goles: golesPorJugador(eventos),
+      asistencias: asistenciasPorJugador(eventos),
+      ultimoGol: ultimoGolVigente(eventos),
+    }
+  }, [partidoId])
+}
+
+/**
+ * Mientras el componente está montado, la sincronización del grupo corre al menos cada
+ * `intervaloMs`. El Juego lo usa con INTERVALO_SYNC_JUEGO_MS (10 s): acelera el loop que ya
+ * monta CargaGrupo con useSincronizacion (30 s) en vez de levantar otro.
+ */
+export function useIntervaloSync(grupoId: Id | undefined, intervaloMs: number): void {
+  useEffect(() => {
+    if (!grupoId) return
+    return preferirIntervaloSync(grupoId, intervaloMs)
+  }, [grupoId, intervaloMs])
+}
+
+export const INTERVALO_REFRESCO_MS = 15_000
+
+export interface OpcionesRefresco extends OpcionesRed {
+  /** Cada cuánto bajar el grupo. Por defecto 15 s (spec 0.6). */
+  intervaloMs?: number
+  /** Si se pasa, no refresca mientras este celular marque ese partido (modo marcar). */
+  partidoId?: Id
+  /** false para pausar el refresco. Por defecto true. */
+  activo?: boolean
+}
+
+export interface Refresco {
+  /** Date.now() de la última descarga OK de este hook ("Actualizado hace N s"); null si todavía no hubo. */
+  actualizadoEn: number | null
+}
+
+/**
+ * Modo "Solo mirar" (spec 0.6): baja el grupo de la nube (descargarGrupo) al montar y cada
+ * `intervaloMs`, para ver los goles que marca otro celular. Con `partidoId`, se pausa solo
+ * mientras este celular marca ese partido (y arranca solo al dejar de marcar). Sin señal no
+ * pide nada. Lo descargado se mezcla en IndexedDB y los hooks de lectura se actualizan solos.
+ */
+export function useRefrescoGrupo(grupoId: Id | undefined, opciones: OpcionesRefresco = {}): Refresco {
+  const { intervaloMs = INTERVALO_REFRESCO_MS, partidoId, activo = true, fetch } = opciones
+  const marca = useEsteCelularMarca(partidoId)
+  const encendido = Boolean(grupoId) && activo && !(partidoId && marca)
+  const [actualizado, setActualizado] = useState<{ grupoId: Id | undefined; en: number | null }>({
+    grupoId,
+    en: null,
+  })
+
+  useEffect(() => {
+    if (!encendido || !grupoId) return
+    let vigente = true
+    let corriendo = false
+    const refrescar = async () => {
+      if (corriendo || (typeof navigator !== 'undefined' && !navigator.onLine)) return
+      corriendo = true
+      try {
+        const r = await descargarGrupo(grupoId, { fetch })
+        if (vigente && r === 'ok') setActualizado({ grupoId, en: Date.now() })
+      } finally {
+        corriendo = false
+      }
+    }
+    void refrescar()
+    const intervalo = setInterval(() => void refrescar(), intervaloMs)
+    return () => {
+      vigente = false
+      clearInterval(intervalo)
+    }
+  }, [encendido, grupoId, intervaloMs, fetch])
+
+  return { actualizadoEn: actualizado.grupoId === grupoId ? actualizado.en : null }
 }

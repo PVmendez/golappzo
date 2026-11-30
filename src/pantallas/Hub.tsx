@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { Partido } from '../../shared/tipos'
-import { useMisGrupos, usePartidoEnCurso } from '../datos/hooks'
-import { esteCelularMarca } from '../datos/marcador'
+import { useMarcador, useMisGrupos, usePartidoEnCurso } from '../datos/hooks'
+import { useEsteCelularMarca } from '../datos/marcador'
 import { BarraSuperior } from '../componentes/BarraSuperior'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
 import { useAhora } from '../hooks/useAhora'
@@ -16,6 +16,7 @@ export function Hub() {
   const misGrupos = useMisGrupos()
   // undefined mientras carga: se muestra "Armar partido" (la pantalla de armado igual redirige si hay uno).
   const enCurso = usePartidoEnCurso(grupo.id)
+  const marca = useEsteCelularMarca(enCurso?.id)
   const [resultado, setResultado] = useState<ResultadoCompartir | null>(null)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -39,7 +40,7 @@ export function Hub() {
         <nav aria-label="Acciones del grupo" className="flex flex-col gap-4">
           {enCurso ? (
             <Link to={`partido/${enCurso.id}`} className={botonPrincipal}>
-              {esteCelularMarca(enCurso.id) ? 'Volver al partido' : 'Ver partido'}
+              {marca ? 'Volver al partido' : 'Ver partido'}
             </Link>
           ) : (
             <Link to="armar" className={botonPrincipal}>
@@ -77,12 +78,13 @@ export function Hub() {
   )
 }
 
-/** "Partido en curso · Faltan 23:10 · 3 – 1" (spec US-03). El marcador real llega con US-04. */
+/** "Partido en curso · Faltan 23:10 · 3 – 1" (spec US-03) con el marcador de los goles vivos (US-04). */
 function AvisoPartidoEnCurso({ partido }: { partido: Partido }) {
   const ahora = useAhora(1000)
+  const marcador = useMarcador(partido.id) ?? { A: 0, B: 0 }
   return (
     <p className="rounded-2xl border-2 border-equipo-a bg-equipo-a/10 px-4 py-3 text-center text-xl font-black tabular-nums">
-      {textoPartidoEnCurso(msRestantes(partido, ahora), 0, 0)}
+      {textoPartidoEnCurso(msRestantes(partido, ahora), marcador.A, marcador.B)}
     </p>
   )
 }

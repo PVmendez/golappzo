@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router'
 import type { Equipo, Formato, Jugador } from '../../shared/tipos'
 import { LIMITES } from '../../shared/validacion'
@@ -44,6 +44,8 @@ export function Armado() {
   const [confirmando, setConfirmando] = useState<string | null>(null)
   /** true desde que se toca "Empezar": el partido que crea esta pantalla no dispara la redirección. */
   const [empezando, setEmpezando] = useState(false)
+  /** Guarda síncrona: dos toques seguidos antes del re-render no crean dos partidos. */
+  const empezandoRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
 
   // Ya hay un partido en curso (de antes de entrar o de otro celular): al hub.
@@ -60,6 +62,8 @@ export function Armado() {
   const motivo = motivoNoEmpezar(asignacion)
 
   async function empezar() {
+    if (empezandoRef.current) return
+    empezandoRef.current = true
     setConfirmando(null)
     setEmpezando(true)
     setError(null)
@@ -73,6 +77,7 @@ export function Armado() {
       })
       navigate(`/g/${grupo.id}/partido/${partido.id}`, { replace: true })
     } catch (e) {
+      empezandoRef.current = false
       setEmpezando(false)
       if (e instanceof PartidoEnCursoError) navigate(`/g/${grupo.id}`, { replace: true })
       else setError('No pudimos empezar el partido. Probá de nuevo.')
@@ -80,7 +85,7 @@ export function Armado() {
   }
 
   function tocarEmpezar() {
-    if (motivo || empezando) return
+    if (motivo || empezando || empezandoRef.current) return
     const aviso = avisoDesparejos(asignacion)
     if (aviso) setConfirmando(aviso)
     else void empezar()
