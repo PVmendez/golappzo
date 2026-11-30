@@ -52,3 +52,4 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [Técnica] El Juego acelera la sincronización a cada 10 s registrando un "intervalo preferido" para el grupo, en vez de detectar la ruta. Motivo: no atar la capa de datos al router.
 - [Técnica] El orden de los eventos usa el reloj del celular que marca. Si después de "Tomar el marcador" marcan dos celulares con relojes desfasados, "Deshacer" podría anular el gol del otro. Aceptado en el MVP porque marca un solo celular.
 - [US-04] El mismo jugador no puede sumar dos goles en menos de 400 ms. Motivo: evitar goles dobles por un doble toque al festejar.
+- [US-11] Si la nube recibe una puntuación inválida (fuera de plazo, a uno mismo, de alguien que no jugó), la descarta y sigue con el resto del lote. Motivo: que una puntuación vieja no frene la subida de goles.
