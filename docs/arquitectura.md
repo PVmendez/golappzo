@@ -72,6 +72,54 @@ El marcador y las estadísticas se calculan con funciones puras a partir de los 
 de `partido_jugadores` (que dice a qué equipo suma cada gol). Deshacer no borra: agrega un
 evento, así sincroniza igual que lo demás.
 
+Reglas (`shared/marcador.ts`: `eventosVigentes`, `calcularMarcador`, `golesPorJugador`,
+`asistenciasPorJugador`, `ultimoGolVigente`, `compararEventos`):
+- Un gol cuenta si ningún `deshacer` lo refiere. Un `deshacer` que apunta a algo que no es un
+  gol (o que no existe) se ignora.
+- Una asistencia cuenta si su gol cuenta; si un gol tiene varias (dos celulares), cuenta la
+  primera por `creadoEn`.
+- Orden siempre por `creadoEn` (desempate: gol, asistencia, deshacer; después id), nunca por el
+  orden en que llegaron.
+
+Escritura en el celular (`src/datos/eventos.ts`), cada una con su pendiente en una sola
+transacción Dexie; si tira `EventoInvalidoError` no escribe nada:
+- `registrarGol(partidoId, jugadorId)`: el partido tiene que estar en el celular y en curso y
+  el jugador tener `PartidoJugador` en él.
+- `deshacerUltimoGol(partidoId)`: agrega un `deshacer` al `ultimoGolVigente`; `null` si no hay
+  goles vivos.
+- `registrarAsistencia(golId, jugadorId)`: el gol existe, es `gol`, está vigente y no tiene
+  asistencia; el asistidor es compañero de equipo del goleador en ese partido (no él mismo).
+- `minutoMs = ahora − empezadoEn`; `creadoEn = max(ahora, último creadoEn del partido + 1)`, así
+  dos toques en el mismo milisegundo quedan ordenados y "Deshacer" anula el último de verdad.
+
+Hooks (`src/datos/hooks.ts`): `useEventos(partidoId)` (todos, por creadoEn),
+`useMarcador(partidoId)` y `useEstadoJuego(partidoId)` → `{ marcador, goles, asistencias,
+ultimoGol }` (lo que necesita la pantalla de Juego en una sola consulta reactiva).
+
+### Celular que marca, "Solo mirar" y "Tomar el marcador" (spec 0.6)
+
+- `src/datos/marcador.ts`: `esteCelularMarca(partidoId)`, `marcarEsteCelular(partidoId)`,
+  `tomarMarcador(partidoId)` (igual que marcar; no avisa al otro celular, no hay tiempo real:
+  si los dos siguen marcando se suman los eventos de ambos, sin conflicto por id) y
+  `useEsteCelularMarca(partidoId)` (reactivo con `useSyncExternalStore`; también escucha el
+  evento `storage`). Si escribir en `localStorage` falla, el partido se recuerda en memoria
+  mientras la app está abierta (solo en ese caso).
+- `useRefrescoGrupo(grupoId, { intervaloMs = 15000, partidoId?, activo = true })` →
+  `{ actualizadoEn }`: llama a `descargarGrupo` al montar y cada `intervaloMs` (sin señal no
+  pide). Con `partidoId` se pausa sola mientras este celular marca ese partido, así el Juego
+  lo monta siempre y al "Tomar el marcador" deja de refrescar. `actualizadoEn` es para
+  "Actualizado hace N s".
+
+### Sync cada 10 s en el Juego
+
+Hay un solo loop de sincronización por grupo: el que monta `CargaGrupo` con
+`useSincronizacion(grupoId)` (30 s). El Juego no levanta otro: llama a
+`useIntervaloSync(grupoId, INTERVALO_SYNC_JUEGO_MS)`, que registra un intervalo preferido
+para el grupo (`preferirIntervaloSync` en `src/datos/sincronizacion.ts`). El loop usa el
+menor entre su intervalo y los preferidos registrados, y se reprograma cuando cambian (al
+entrar o salir del Juego). Se eligió esto en vez de que `CargaGrupo` lea la ruta para no
+acoplar la capa de datos al router y para que cualquier pantalla pueda pedir más frecuencia.
+
 ## Modelo (D1)
 
 Ver `migrations/0001_inicial.sql` y `shared/tipos.ts`: `grupos`, `jugadores`, `partidos`,

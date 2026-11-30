@@ -1,14 +1,12 @@
 // US-03 (#3) y US-02 (#2): reglas puras del armado del partido (spec US-03, pantalla Armado).
 import type { Equipo, Formato, Id, Partido } from '../../shared/tipos'
+import { LIMITES } from '../../shared/validacion'
 
 /** Presentes del armado: está la clave = presente; el valor es su equipo o null (sin equipo). */
 export type Asignacion = Readonly<Record<Id, Equipo | null>>
 
-/** Duración fija del partido (fuera de alcance: otras duraciones). */
-export const DURACION_PARTIDO_MIN = 60
-
-/** Rango y valor por defecto del intervalo de cambio de arquero, en minutos. */
-export const CAMBIO_ARQUERO = { min: 1, max: 30, porDefecto: 6 } as const
+/** Rango (el mismo que valida la nube) y valor por defecto del intervalo de cambio de arquero, en minutos. */
+export const CAMBIO_ARQUERO = { ...LIMITES.cambioArqueroMin, porDefecto: 6 } as const
 
 export const FORMATO_POR_DEFECTO: Formato = 5
 

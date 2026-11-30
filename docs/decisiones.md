@@ -49,3 +49,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [Técnica] El Worker detecta ids repetidos entre grupos dentro de la misma transacción y responde 409. Hay que verificar ese comportamiento contra el D1 real de Cloudflare cuando exista la base.
 - [US-04] Si el celular no puede guardar en localStorage que es el que marca, lo recuerda en memoria mientras la app está abierta. Motivo: que el que tocó "Empezar partido" pueda marcar igual.
 - [US-09] Un gol tiene a lo sumo una asistencia; si llegan dos, cuenta la primera. Motivo: coherencia de estadísticas.
+- [Técnica] El Juego acelera la sincronización a cada 10 s registrando un "intervalo preferido" para el grupo, en vez de detectar la ruta. Motivo: no atar la capa de datos al router.
+- [US-04] La columna de un equipo se parte en dos con más de 4 jugadores (no 5). Motivo: con 5 en una columna, en un celular de 640 px el marcador quedaba de unos 60 px.

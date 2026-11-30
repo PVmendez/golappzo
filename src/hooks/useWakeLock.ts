@@ -19,19 +19,31 @@ export function useWakeLock(activo = true): EstadoWakeLock {
     }
     let vigente = true
     let candado: WakeLockSentinel | null = null
+    /** Bandera: hay un request en vuelo (visibilitychange puede saltar antes de que resuelva). */
+    let pidiendo = false
+
+    const alSoltarse = () => {
+      // El navegador lo soltó (pestaña oculta, batería baja…): se vuelve a pedir al estar visible.
+      candado = null
+      if (vigente) setEstado('pidiendo')
+    }
 
     const pedir = async () => {
-      if (document.visibilityState !== 'visible' || (candado && !candado.released)) return
+      if (pidiendo || document.visibilityState !== 'visible' || (candado && !candado.released)) return
+      pidiendo = true
       try {
         const nuevo = await wakeLock.request('screen')
         if (!vigente) {
-          void nuevo.release()
+          void nuevo.release().catch(() => undefined)
           return
         }
         candado = nuevo
+        nuevo.addEventListener('release', alSoltarse, { once: true })
         setEstado('activo')
       } catch {
         if (vigente) setEstado('no-disponible')
+      } finally {
+        pidiendo = false
       }
     }
 
@@ -42,6 +54,7 @@ export function useWakeLock(activo = true): EstadoWakeLock {
     return () => {
       vigente = false
       document.removeEventListener('visibilitychange', alCambiarVisibilidad)
+      candado?.removeEventListener('release', alSoltarse)
       void candado?.release().catch(() => undefined)
     }
   }, [activo])

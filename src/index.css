@@ -21,3 +21,47 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
+
+/* Juego (US-04/US-09): "+1" que sube y se desvanece y barra de 5 s del panel de asistencia. */
+@keyframes mas-uno {
+  0% {
+    opacity: 0;
+    transform: translateY(20%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-10%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40%) scale(1);
+  }
+}
+
+@keyframes vaciar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animar-mas-uno {
+  animation: mas-uno 1500ms ease-out forwards;
+}
+
+.animar-vaciar {
+  transform-origin: left;
+  animation: vaciar 5000ms linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animar-mas-uno {
+    animation: none;
+  }
+}

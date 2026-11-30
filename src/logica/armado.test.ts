@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { Equipo, Partido } from '../../shared/tipos'
 import {
   CAMBIO_ARQUERO,
-  DURACION_PARTIDO_MIN,
   ajustarCambioArquero,
   avisoDesparejos,
   equiposParaEmpezar,
@@ -127,7 +126,6 @@ describe('armado: formato e intervalo de arquero (US-03)', () => {
     // Entonces son Fútbol 5 y cambio de arquero cada 6 min
     expect(valoresIniciales(undefined)).toEqual({ formato: 5, cambioArqueroMin: 6 })
     expect(CAMBIO_ARQUERO).toEqual({ min: 1, max: 30, porDefecto: 6 })
-    expect(DURACION_PARTIDO_MIN).toBe(60)
   })
 
   it('con un partido anterior arranca con su formato e intervalo', () => {
