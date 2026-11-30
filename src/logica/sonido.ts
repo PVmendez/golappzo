@@ -34,10 +34,30 @@ function reanudar(ctx: AudioContext): void {
   }
 }
 
-/** Crea (una sola vez) el AudioContext y lo reanuda. Llamar desde un toque. */
-export function desbloquearAudio(): void {
-  const ctx = obtenerContexto()
-  if (ctx) reanudar(ctx)
+/**
+ * Crea (una sola vez) el AudioContext y lo reanuda. Llamar desde un toque (click). Resuelve
+ * true si el audio quedó habilitado ('running'); si no, conviene reintentar en el próximo
+ * toque. Nunca tira ni rechaza.
+ */
+export function desbloquearAudio(): Promise<boolean> {
+  try {
+    const ctx = obtenerContexto()
+    if (!ctx) return Promise.resolve(false)
+    if (ctx.state === 'running') return Promise.resolve(true)
+    const promesa = ctx.resume?.()
+    if (!promesa || typeof promesa.then !== 'function') return Promise.resolve(audioListo())
+    return promesa.then(
+      () => audioListo(),
+      () => false,
+    )
+  } catch {
+    return Promise.resolve(false)
+  }
+}
+
+/** true si el AudioContext existe y está sonando ('running'). */
+export function audioListo(): boolean {
+  return contexto?.state === 'running'
 }
 
 const PITIDOS = 3

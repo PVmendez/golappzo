@@ -5,12 +5,12 @@ import { useEffect, useRef } from 'react'
 import type { Partido } from '../../shared/tipos'
 import {
   DURACION_CARTEL_ARQUERO_MS,
-  SIN_ALERTAS,
   VIBRACION_ARQUERO,
   VIBRACION_TIEMPO,
   revisarAlertas,
   type AlertasAvisadas,
 } from '../logica/alertas'
+import { guardarAlertasAvisadas, leerAlertasAvisadas } from '../logica/alertasGuardadas'
 import { vibrar } from '../logica/juego'
 import { sonarAlerta } from '../logica/sonido'
 import { useTemporal } from './useTemporal'
@@ -21,17 +21,20 @@ export function useAlertasJuego(partido: Partido | null | undefined, marca: bool
 
   useEffect(() => {
     if (!partido || partido.terminadoEn !== null) return
-    const previas = avisadas.current?.partidoId === partido.id ? avisadas.current.alertas : SIN_ALERTAS
+    // Lo avisado se lee del celular al montar: volver al Juego o recargar no repite la alerta.
+    const previas =
+      avisadas.current?.partidoId === partido.id ? avisadas.current.alertas : leerAlertasAvisadas(partido.id)
     const r = revisarAlertas(partido, ahora, previas)
     avisadas.current = { partidoId: partido.id, alertas: r.avisadas }
+    if (r.avisadas.cambio !== previas.cambio || r.avisadas.tiempo !== previas.tiempo)
+      guardarAlertasAvisadas(partido.id, r.avisadas)
     if (r.cambio !== null) {
       mostrar(r.cambio)
       if (marca) {
         sonarAlerta()
         vibrar(VIBRACION_ARQUERO)
       }
-    }
-    if (r.tiempo && marca) {
+    } else if (r.tiempo && marca) {
       sonarAlerta()
       vibrar(VIBRACION_TIEMPO)
     }

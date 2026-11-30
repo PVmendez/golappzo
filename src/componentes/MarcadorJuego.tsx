@@ -1,6 +1,6 @@
 import type { Marcador } from '../../shared/marcador'
 import type { Equipo } from '../../shared/tipos'
-import { tamanoDigitosMarcador } from '../logica/alertas'
+import { tamanoDigitosMarcador } from '../logica/marcadorJuego'
 
 interface Props {
   marcador: Marcador

@@ -39,12 +39,16 @@ export function Juego() {
   const wakeLock = useWakeLock(enCurso)
   const avisoWakeLock = useAvisoWakeLock(wakeLock)
   const { cartelArquero, cerrarCartelArquero } = useAlertasJuego(partido, marca, ahora)
-  // iOS: el audio se habilita con un toque. Al retomar el partido, el primer toque del Juego.
+  // iOS/Android: el audio se habilita con una activación de usuario (click, no pointerdown).
+  // Al retomar el partido, cada toque del Juego lo reintenta hasta que el contexto suena.
   const audioDesbloqueado = useRef(false)
-  const primerToque = () => {
+  const alTocar = () => {
     if (audioDesbloqueado.current) return
-    audioDesbloqueado.current = true
-    desbloquearAudio()
+    void Promise.resolve(desbloquearAudio())
+      .then((listo) => {
+        if (listo === true) audioDesbloqueado.current = true
+      })
+      .catch(() => undefined)
   }
   // Marcando: sube cada 10 s (spec 0.4). Mirando: baja el grupo cada 15 s (spec 0.6).
   useIntervaloSync(marca ? grupo.id : undefined, INTERVALO_SYNC_JUEGO_MS)
@@ -67,7 +71,7 @@ export function Juego() {
 
   return (
     <div
-      onPointerDownCapture={primerToque}
+      onClickCapture={alTocar}
       className="mx-auto flex h-dvh w-full max-w-3xl flex-col gap-1 overflow-hidden p-1"
     >
       <h1 className="sr-only">Partido de {grupo.nombre}</h1>

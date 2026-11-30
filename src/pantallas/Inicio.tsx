@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { crearGrupo } from '../datos/grupos'
 import { listarMisGrupos } from '../datos/misGrupos'
 import { FormularioGrupo } from '../componentes/FormularioGrupo'
@@ -15,15 +15,17 @@ export function Inicio() {
   const [busqueda] = useSearchParams()
   const nuevo = busqueda.has('nuevo')
   const mostrarLista = misGrupos.length > 1 || (nuevo && misGrupos.length > 0)
-  // Spec 0.5: con varios grupos, si alguno tiene un partido en curso que marca este celular,
-  // se entra directo al Juego (con uno solo lo decide el hub).
+  // Spec 0.5: solo al abrir la app (primera entrada del historial), no al navegar a `/` desde
+  // adentro ("Ir al inicio"). Con varios grupos, si alguno tiene un partido en curso que marca
+  // este celular, se entra directo al Juego; con uno solo lo decide el hub.
+  const alAbrir = useLocation().key === 'default'
   const retomar = useRetomarPartido(
     misGrupos.map((g) => g.id),
-    !nuevo && misGrupos.length > 1,
+    alAbrir && !nuevo && misGrupos.length > 1,
   )
 
   if (misGrupos.length === 1 && !nuevo)
-    return <Navigate to={`/g/${misGrupos[0].id}`} replace state={{ retomar: true }} />
+    return <Navigate to={`/g/${misGrupos[0].id}`} replace state={alAbrir ? { retomar: true } : null} />
   if (retomar) return <Navigate to={retomar} replace />
   if (retomar === undefined) return null
 

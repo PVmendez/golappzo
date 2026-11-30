@@ -88,7 +88,7 @@ export function Armado() {
   function tocarEmpezar() {
     if (motivo || empezando || empezandoRef.current) return
     // iOS solo habilita el audio tras un toque: así suenan las alertas de arquero y de tiempo (US-10).
-    desbloquearAudio()
+    void desbloquearAudio()
     const aviso = avisoDesparejos(asignacion)
     if (aviso) setConfirmando(aviso)
     else void empezar()
@@ -191,7 +191,7 @@ export function Armado() {
       </main>
 
       {confirmando && <DialogoDesparejos texto={confirmando} onEmpezar={() => {
-            desbloquearAudio()
+            void desbloquearAudio()
             void empezar()
           }} onVolver={() => setConfirmando(null)} />}
     </div>
