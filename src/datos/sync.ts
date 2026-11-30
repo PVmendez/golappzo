@@ -11,7 +11,7 @@ import type {
   RespuestaGrupo,
 } from '../../shared/tipos'
 import { parsearRespuestaGrupo } from '../../shared/validacion'
-import { db, SEPARADOR_CLAVE, type ClavePuntuacion, type EntidadPendiente, type Pendiente, type PuntuacionSubida } from './db'
+import { claveCompuesta, db, SEPARADOR_CLAVE, type ClavePuntuacion, type EntidadPendiente, type Pendiente, type PuntuacionSubida } from './db'
 import { marcarRed } from './red'
 
 export interface OpcionesRed {
@@ -108,6 +108,8 @@ type ResultadoEnvio =
   | { tipo: 'sin-red' }
   | { tipo: 'error'; status?: number }
 
+const TIMEOUT_SUBIDA_MS = 20_000
+
 async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof fetch): Promise<ResultadoEnvio> {
   const lote = await armarLote(grupoId, pendientes)
   let respuesta: Response
@@ -116,6 +118,8 @@ async function enviar(grupoId: Id, pendientes: Pendiente[], hacerFetch: typeof f
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(lote),
+      // Con señal débil un POST colgado frenaría también las bajadas que lo esperan.
+      signal: AbortSignal.timeout(TIMEOUT_SUBIDA_MS),
     })
   } catch {
     marcarRed(false)
@@ -218,6 +222,30 @@ export function sincronizar(grupoId: Id, opciones: OpcionesRed = {}): Promise<Re
   return esta
 }
 
+/** Espera (sin tirar) el `sincronizar` en curso del grupo, si hay uno. */
+async function subidaEnCurso(grupoId: Id): Promise<void> {
+  // Puede encadenarse otro mientras se espera: esperar hasta que no quede ninguno.
+  for (let p = enCurso.get(grupoId); p; p = enCurso.get(grupoId)) await p.catch(() => undefined)
+}
+
+const firmaSubidas = (subidas: PuntuacionSubida[]) =>
+  subidas
+    .map((p) => `${claveCompuesta(p.partidoId, p.deJugadorId, p.aJugadorId)}=${p.estrellas}`)
+    .sort()
+    .join(',')
+
+/**
+ * true si los agregados recién bajados son coherentes con `propiasIncluidas` (leídas antes del
+ * GET): no se confirmó ninguna puntuación propia más mientras tanto y no hay una subida en
+ * curso que pueda estar llevando puntuaciones. Llamarla dentro de la transacción de mezcla.
+ */
+async function agregadosConfiables(grupoId: Id, propiasIncluidas: PuntuacionSubida[]): Promise<boolean> {
+  if (firmaSubidas(await subidasDelGrupo(grupoId)) !== firmaSubidas(propiasIncluidas)) return false
+  if (!enCurso.has(grupoId)) return true
+  const enCola = await db.pendientes.where('grupoId').equals(grupoId).toArray()
+  return !enCola.some((p) => p.entidad === 'puntuacion')
+}
+
 /** Puntuaciones propias del grupo que la nube ya confirmó (antes de pedir el GET). */
 async function subidasDelGrupo(grupoId: Id): Promise<PuntuacionSubida[]> {
   const partidos = await db.partidos.where('grupoId').equals(grupoId).primaryKeys()
@@ -230,9 +258,16 @@ async function subidasDelGrupo(grupoId: Id): Promise<PuntuacionSubida[]> {
  * gana sobre uno nulo. Los agregados de estrellas reemplazan a los anteriores del grupo en la
  * tabla `estrellas`, junto con las puntuaciones propias ya subidas antes del GET (que la nube
  * cuenta en esos agregados); las puntuaciones propias no se tocan. Nunca tira.
+ *
+ * Carrera con `sincronizar` (★ contada dos veces): antes de leer las propias ya subidas espera
+ * el `sincronizar` en curso del grupo. Si durante el GET se confirmó alguna puntuación propia
+ * más (o sigue una subida en curso con puntuaciones en la cola), no se sabe si la nube la contó
+ * en los agregados: se mezcla todo lo demás pero se conservan los agregados anteriores (que
+ * siguen siendo coherentes con sus `propiasIncluidas`); el próximo GET los actualiza.
  */
 export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): Promise<ResultadoDescarga> {
   const hacerFetch = opciones.fetch ?? globalThis.fetch
+  await subidaEnCurso(grupoId)
   const propiasIncluidas = await subidasDelGrupo(grupoId)
   let respuesta: Response
   try {
@@ -252,8 +287,19 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     return 'error'
   }
 
-  const tablas = [db.grupos, db.jugadores, db.partidos, db.partidoJugadores, db.eventos, db.estrellas]
+  const tablas = [
+    db.grupos,
+    db.jugadores,
+    db.partidos,
+    db.partidoJugadores,
+    db.eventos,
+    db.estrellas,
+    db.puntuacionesSubidas,
+    db.pendientes,
+  ]
   await db.transaction('rw', tablas, async () => {
+    // Se decide antes de escribir partidos: subidasDelGrupo filtra por los partidos locales.
+    const estrellasConfiables = await agregadosConfiables(grupoId, propiasIncluidas)
     await db.grupos.put(datos.grupo)
     await db.jugadores.bulkPut(datos.jugadores)
     const locales = await db.partidos.bulkGet(datos.partidos.map((p) => p.id))
@@ -265,7 +311,9 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     )
     await db.partidoJugadores.bulkPut(datos.partidoJugadores)
     await db.eventos.bulkPut(datos.eventos)
-    await db.estrellas.put({ grupoId, jugadores: datos.estrellas, propiasIncluidas, bajadoEn: Date.now() })
+    if (estrellasConfiables) {
+      await db.estrellas.put({ grupoId, jugadores: datos.estrellas, propiasIncluidas, bajadoEn: Date.now() })
+    }
   })
   return 'ok'
 }

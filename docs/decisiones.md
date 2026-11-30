@@ -65,3 +65,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-07] Abrir el Juego de un partido terminado lleva a su Resumen. Motivo: un partido terminado no se edita y así el celular que mira pasa solo al Resumen.
 - [US-07] La fecha del Resumen y del aviso para puntuar es la de inicio del partido. Motivo: es el día y la hora en que se jugó.
 - [US-11] El aviso del hub mira el último partido por hora de cierre y aparece aunque este celular no haya jugado ese partido. Motivo: cualquiera que abra el link puede ser uno de los que jugó.
+- [US-08] El "Historial" y la tarjeta "Último partido" ordenan por hora de cierre, pero muestran la fecha de inicio. Motivo: igual que el Resumen y el aviso de puntuar (US-07/US-11).
+- [US-08] En la tarjeta "Último partido" los goleadores van de más a menos goles y sin cortar la lista; si nadie hizo goles, solo se ve fecha y "0 – 0". Motivo: en F5/F7 la lista entra y no hace falta "…".
+
+- [US-08, técnica] La subida de la cola (`POST /sync`) se corta a los 20 s y se trata como "sin red" (se reintenta en el próximo ciclo). Así un POST colgado con señal débil no deja trabada la bajada de datos que lo espera. Sugerencia del reviewer.
