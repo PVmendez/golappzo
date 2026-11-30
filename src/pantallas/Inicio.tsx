@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { crearGrupo } from '../datos/grupos'
 import { listarMisGrupos } from '../datos/misGrupos'
 import { FormularioGrupo } from '../componentes/FormularioGrupo'
+import { Logo } from '../componentes/Logo'
 import { useRetomarPartido } from '../hooks/useRetomarPartido'
 import { botonSecundario, tituloSeccion } from '../componentes/estilos'
 
@@ -37,8 +38,8 @@ export function Inicio() {
   return (
     <main className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-8 px-5 py-8">
       <header className="flex flex-col gap-3 text-center">
-        <h1 className="titular text-[3.75rem] leading-none">
-          Gol<span className="text-equipo-a">APP</span>zo
+        <h1 className="mx-auto w-full max-w-[22rem]">
+          <Logo className="block h-auto w-full" />
         </h1>
         <p className="text-lg text-niebla">Marcador de fútbol 5 y 7. Cada uno toca su nombre cuando hace un gol.</p>
       </header>
