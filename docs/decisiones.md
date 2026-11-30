@@ -61,3 +61,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-10] El cartel "Cambio de arquero" tapa el marcador (no los botones ni "Deshacer") hasta 10 s o hasta tocarlo. Motivo: verse de lejos sin frenar el registro de goles.
 - [US-06] Retomar el partido al abrir (spec 0.5) solo pasa en la primera pantalla de la app; navegando adentro se ve el hub con "Volver al partido" y "atrás" desde el Juego no redirige. Motivo: no atrapar al usuario en el Juego.
 - [US-10] En modo solo mirar se ve el cartel "Cambio de arquero" pero no suena ni vibra. Motivo: el que mira también se entera, sin duplicar el sonido.
+- [US-07] "Terminar partido" solo aparece en el celular que marca, chico arriba a la izquierda del marcador; el que mira no puede cerrar. Motivo: un solo celular manda sobre el partido y el botón no le quita lugar a los de gol.
+- [US-07] Abrir el Juego de un partido terminado lleva a su Resumen. Motivo: un partido terminado no se edita y así el celular que mira pasa solo al Resumen.
+- [US-07] La fecha del Resumen y del aviso para puntuar es la de inicio del partido. Motivo: es el día y la hora en que se jugó.
+- [US-11] El aviso del hub mira el último partido por hora de cierre y aparece aunque este celular no haya jugado ese partido. Motivo: cualquiera que abra el link puede ser uno de los que jugó.

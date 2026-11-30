@@ -306,7 +306,8 @@ Convertir un invitado en habitual (R2).
 ### Pantalla Juego `/g/:grupoId/partido/:partidoId` (modo marcar)
 De arriba a abajo, todo visible sin scroll:
 1. **Barra superior** (≈8% del alto): cronómetro "Faltan 36:19" a la izquierda, "Arquero
-   2:19" en el centro (US-10), "Terminar partido" a la derecha (botón con borde, US-07).
+   2:19" en el centro (US-10). "Terminar partido" (botón chico con borde, US-07) va arriba a
+   la izquierda del marcador; arriba a la derecha, el indicador de conexión.
 2. **Marcador** (≈25% del alto): "3 – 1", el número de A en verde y el de B en ámbar,
    "Equipo A" / "Equipo B" chicos en las esquinas de abajo de la caja negra (US-06).
 3. **Botones de jugadores**: dos columnas (izquierda A, derecha B), fondo del color del
@@ -542,8 +543,11 @@ Elegir quién es el arquero; cambiar el intervalo con el partido empezado.
 ## US-07 (#7) Cerrar y guardar el partido
 
 ### Pantallas
+- **Botón "Terminar partido"**: solo en el celular que marca (en modo solo mirar no está),
+  arriba a la izquierda del marcador.
 - **Diálogo** al tocar "Terminar partido": "¿Terminar el partido?", texto "Va 7 – 5.",
-  botones "Terminar" / "Seguir jugando".
+  botones "Terminar" / "Seguir jugando" (el foco arranca en "Seguir jugando"). Si falla el
+  guardado local: "No se pudo terminar el partido. Probá de nuevo."
 - **Resumen `/g/:grupoId/partido/:partidoId/resumen`**:
   - Fecha "mar 1/12 · 20:05" y marcador grande "7 – 5" con "Equipo A" / "Equipo B".
   - Dos listas (una por equipo, con su color) con todos los que jugaron: nombre, goles
@@ -554,6 +558,10 @@ Elegir quién es el arquero; cambiar el intervalo con el partido empezado.
   - Botones: "Puntuar compañeros" (si no pasaron 24 h, US-11), "Ver estadísticas", "Volver
     al grupo".
   - Si el partido sigue en curso, la ruta redirige al Juego.
+  - Si el partido no está en el celular: "No encontramos este partido en el celular." y
+    "Volver al grupo".
+- **Juego de un partido terminado**: abrir `/g/:grupoId/partido/:partidoId` lleva al
+  Resumen (así el celular que mira pasa solo al Resumen cuando llega el cierre).
 
 ### Flujo
 "Terminar partido" → "Terminar" → se fija `terminadoEn`, se suelta Wake Lock, se borra
@@ -606,7 +614,9 @@ ganados/perdidos por jugador (R2); compartir resumen como imagen (R2).
 2. **Puntuar**: arriba "Sos Juan · Cambiar" ("Cambiar" vuelve al paso 1). Texto "Puntuá a
    los que jugaron. Es anónimo: solo se ve el promedio." Lista de todos los que jugaron
    menos Juan, agrupados por equipo; cada fila: nombre y 5 estrellas grandes (≥ 44 px).
-   - Tocar una estrella guarda al instante la puntuación (1 a 5) y muestra "Guardado".
+   - Tocar una estrella guarda al instante la puntuación (1 a 5) y muestra "Guardado". Si
+     no se pudo guardar en el celular, vuelve al valor anterior y muestra "No se pudo
+     guardar. Probá de nuevo."
    - Tocar otra estrella la cambia. No se puede borrar; dejar sin tocar = saltear.
    - Se precargan las puntuaciones que este celular ya dio para este partido como Juan.
    - Botón "Listo" → hub.
