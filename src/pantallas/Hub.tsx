@@ -11,6 +11,7 @@ import { msRestantes, textoPartidoEnCurso } from '../logica/cronometro'
 import { compartirLink, datosCompartirGrupo, type ResultadoCompartir } from '../logica/compartir'
 import { textoAvisoPuntuar } from '../logica/resumen'
 import { useGrupoCargado } from './CargaGrupo'
+import { Logo } from '../componentes/Logo'
 
 /** Hub del grupo `/g/:grupoId` (US-01). Es el link que se comparte. */
 export function Hub() {
@@ -46,10 +47,9 @@ export function Hub() {
       <BarraSuperior grupoId={grupo.id} />
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-5 py-6">
         <div className="flex flex-col gap-2">
-          <p aria-hidden="true" className="flex items-center gap-2 text-sm font-extrabold tracking-wider text-niebla uppercase">
-            <span className="h-1 w-6 bg-equipo-a" />
-            GolAPPzo
-          </p>
+          <div aria-hidden="true">
+            <Logo className="block h-7 w-auto" />
+          </div>
           <h1 className={tituloPantalla}>{grupo.nombre}</h1>
         </div>
         {enCurso && <AvisoPartidoEnCurso partido={enCurso} />}
