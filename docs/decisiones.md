@@ -115,3 +115,5 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-13] Textos nuevos del interruptor: apagado "Privado: aparece en la lista con candado. Se entra con el código o con el link."; prendido "Público: cualquiera lo encuentra en Buscar grupos y entra." Motivo: reflejar el nuevo significado.
 - [US-13] El logo del Inicio entra con un barrido en diagonal de menos de 400 ms que no bloquea toques; con "reducir movimiento" aparece quieto. Motivo: apertura de transmisión sin frenar.
 - [US-13] La lista de "Buscar grupos" numera las filas (1, 2, 3…) a la izquierda, como tabla de posiciones de TV; la bajada del Inicio va en un cartel con franja verde. Motivo: estilo Transmisión pedido por Pablo, sin sumar datos.
+
+- [US-13, arreglo] La migración 0006 les da código a todos los grupos que no tenían. Antes se generaba recién al abrir el grupo, y desde un celular sin el grupo guardado no había forma de entrar a un privado viejo. Motivo: que ningún grupo quede trabado.
