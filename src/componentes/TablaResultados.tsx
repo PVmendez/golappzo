@@ -35,13 +35,13 @@ export function TablaResultados({ filas }: { filas: readonly FilaTabla[] }) {
               Jugador
             </th>
             <th scope="col" className="px-1 py-2 text-right text-equipo-a">
-              V
+              <abbr title="Ganados" className="no-underline">V</abbr>
             </th>
             <th scope="col" className="px-1 py-2 text-right">
-              E
+              <abbr title="Empatados" className="no-underline">E</abbr>
             </th>
             <th scope="col" className="px-1 py-2 text-right text-vivo">
-              D
+              <abbr title="Perdidos" className="no-underline">D</abbr>
             </th>
             <th scope="col" className="px-2 py-2 text-right">
               %

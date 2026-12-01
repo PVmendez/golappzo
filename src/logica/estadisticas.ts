@@ -106,7 +106,11 @@ export function textoGanadosDe(victorias: number, pj: number): string {
 }
 
 /** Anchos (0–100 %) de los tramos verde / gris / rojo de la barra de una fila. */
-export function tramosResultados({ victorias, empates, derrotas }: ConResultados): { v: number; e: number; d: number } {
+export function tramosResultados({
+  victorias,
+  empates,
+  derrotas,
+}: Pick<ConResultados, 'victorias' | 'empates' | 'derrotas'>): { v: number; e: number; d: number } {
   const total = victorias + empates + derrotas
   if (total <= 0) return { v: 0, e: 0, d: 0 }
   return { v: (victorias / total) * 100, e: (empates / total) * 100, d: (derrotas / total) * 100 }

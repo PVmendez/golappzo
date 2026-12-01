@@ -36,7 +36,7 @@ describe('ganados y perdidos', () => {
 
   it('tramos de la barra en proporción a los resultados', () => {
     expect(tramosResultados(fila('Juan', 2, 1, 1))).toEqual({ v: 50, e: 25, d: 25 })
-    expect(tramosResultados({ nombre: 'X', pj: 0, victorias: 0, empates: 0, derrotas: 0, porcentajeVictorias: 0 })).toEqual({ v: 0, e: 0, d: 0 })
+    expect(tramosResultados({ victorias: 0, empates: 0, derrotas: 0 })).toEqual({ v: 0, e: 0, d: 0 })
   })
 })
 

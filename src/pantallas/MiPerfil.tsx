@@ -159,7 +159,8 @@ function Resultados({ numeros, grande }: { numeros: NumerosJugador; grande: bool
   const r = { victorias: numeros.victorias ?? 0, empates: numeros.empates ?? 0, derrotas: numeros.derrotas ?? 0 }
   const total = r.victorias + r.empates + r.derrotas
   if (total === 0) return null
-  const t = tramosResultados({ ...r, nombre: '', pj: total, porcentajeVictorias: 0 })
+  const t = tramosResultados(r)
+  const porcentaje = textoPorcentaje((r.victorias / total) * 100)
   return (
     <div className="flex flex-col gap-1.5">
       <div aria-hidden="true" className={`flex gap-px overflow-hidden ${grande ? 'h-2.5' : 'h-1.5'}`}>
@@ -168,14 +169,15 @@ function Resultados({ numeros, grande }: { numeros: NumerosJugador; grande: bool
         {t.d > 0 && <span className="bg-vivo" style={{ width: `${t.d}%` }} />}
       </div>
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-lg font-semibold tabular-nums">
-        <span>
+        <span className="sr-only">{`${r.victorias} ganados, ${r.empates} empatados, ${r.derrotas} perdidos.`}</span>
+        <span aria-hidden="true">
           <span className="text-equipo-a">{r.victorias} V</span>
           <span className="text-niebla"> · </span>
           <span>{r.empates} E</span>
           <span className="text-niebla"> · </span>
           <span className="text-vivo">{r.derrotas} D</span>
         </span>
-        <span className={grande ? 'titular text-[1.75rem]' : ''}>{textoPorcentaje((r.victorias / total) * 100)}% ganados</span>
+        <span className={grande ? 'titular text-[1.75rem]' : ''}>{porcentaje}% ganados</span>
       </p>
     </div>
   )
