@@ -372,14 +372,26 @@ describe('Retomar el partido al abrir la app (spec 0.5)', () => {
     expect(router.state.location.pathname).toBe(`/g/${grupo.id}`)
   })
 
-  it('`/?nuevo` (crear otro grupo / cambiar de grupo) no redirige al Juego', async () => {
+  it('`/crear` (crear otro grupo) no redirige al Juego (US-13)', async () => {
     const { grupo } = await partidoEnCurso(EQUIPOS, { haceMs: 20 * MIN })
     abrir(`/g/${grupo.id}/jugadores`)
     await screen.findByText('Juan')
     cleanup()
-    const router = abrir('/?nuevo')
+    const router = abrir('/crear')
     expect(await screen.findByRole('textbox', { name: 'Nombre del grupo' })).toBeVisible()
-    expect(router.state.location.pathname).toBe('/')
+    expect(router.state.location.pathname).toBe('/crear')
+  })
+
+  it('con un solo grupo en el celular, `/` entra directo al Juego (US-13: el Inicio decide, no el hub)', async () => {
+    const { grupo, partido } = await partidoEnCurso(EQUIPOS, { haceMs: 5 * MIN })
+    abrir(`/g/${grupo.id}/jugadores`)
+    await screen.findByText('Juan')
+    cleanup()
+    const router = abrir('/')
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/g/${grupo.id}/partido/${partido.id}`), {
+      timeout: 3000,
+    })
+    await esperarJuego()
   })
 })
 

@@ -7,12 +7,14 @@
 // - src/componentes/BotonGoogle.tsx exporta `BotonGoogle({ clientId, onCredencial })`: carga GIS
 //   y llama `onCredencial(credencial)` con el ID token. Acá se mockea con un botón "Entrar con Google".
 // - El Inicio pide GET /api/sesion: con `googleClientId` y señal muestra <BotonGoogle>; con sesión,
-//   un link a `/yo` con el nombre de pila (avatar). Link "Grupos públicos" → `/explorar` siempre.
+//   un link a `/yo` con el nombre de pila (avatar). Desde US-13 (#21): "Buscar grupos" → `/grupos`
+//   siempre (reemplaza a "Grupos públicos" → `/explorar`).
 // - Hub: con sesión y sin vínculo, "¿Sos uno de este grupo?" + "Vincular mi jugador"; vinculado,
 //   "Vinculado como Juan · Cambiar"; sin sesión, nada. Sección "Ajustes del grupo" con un
 //   interruptor (role switch o checkbox) "Grupo público".
-// - Rutas nuevas: /g/:grupoId/vincular, /yo, /explorar, /publico/:idPublico.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+// - Rutas nuevas: /g/:grupoId/vincular, /yo. (/explorar y /publico/:idPublico se reemplazan en
+//   US-13 por /grupos: ver src/pantallas/Inicio.test.tsx.)
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -132,31 +134,31 @@ afterEach(() => {
 })
 
 describe('Inicio con cuenta de Google (US-12)', () => {
-  it('con señal y client ID configurado muestra "Entrar con Google" y el link "Grupos públicos"', async () => {
+  it('con señal y client ID configurado muestra "Entrar con Google" y "Buscar grupos"', async () => {
     conectar({ 'GET /api/sesion': sinSesion })
     abrir('/')
     expect(await screen.findByRole('button', { name: 'Entrar con Google' })).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Grupos públicos' })).toHaveAttribute('href', '/explorar')
+    expect(accion('Buscar grupos')).toBeVisible()
   })
 
   it('sin client ID configurado no muestra el botón de Google y el resto anda igual (caso borde 9)', async () => {
     conectar({ 'GET /api/sesion': ok({ usuario: null, googleClientId: null }) })
     abrir('/')
-    expect(await screen.findByRole('button', { name: 'Crear grupo' })).toBeInTheDocument()
+    expect(await waitFor(() => accion('Crear grupo'))).toBeInTheDocument()
     await waitFor(() => expect(pedidos.some((p) => p.ruta === '/api/sesion')).toBe(true))
     expect(screen.queryByRole('button', { name: 'Entrar con Google' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Grupos públicos' })).toBeVisible()
+    expect(accion('Buscar grupos')).toBeVisible()
   })
 
   it('sin señal no muestra el botón de Google y el resto anda igual (caso borde 9)', async () => {
     sinSenal()
     abrir('/')
-    expect(await screen.findByRole('button', { name: 'Crear grupo' })).toBeInTheDocument()
+    expect(await waitFor(() => accion('Crear grupo'))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Entrar con Google' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Grupos públicos' })).toBeVisible()
+    expect(accion('Buscar grupos')).toBeVisible()
   })
 
-  it('entrar con Google: veo mi nombre arriba y mis grupos vinculados en "Tus grupos"', async () => {
+  it('entrar con Google: veo mi nombre arriba y mis grupos vinculados en "Mis grupos"', async () => {
     // Dado que estoy en el inicio con señal
     conectar({
       'GET /api/sesion': sinSesion,
@@ -180,9 +182,9 @@ describe('Inicio con cuenta de Google (US-12)', () => {
     const avatar = await screen.findByRole('link', { name: /Juan/ })
     expect(avatar).toHaveAttribute('href', '/yo')
     expect(screen.queryByRole('button', { name: 'Entrar con Google' })).not.toBeInTheDocument()
-    // Y los dos grupos aparecen en "Tus grupos", sin redirigir
-    expect(await screen.findByRole('link', { name: 'Los del jueves' })).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Fútbol de la oficina' })).toBeVisible()
+    // Y los dos grupos aparecen en "Mis grupos", sin redirigir
+    expect(await waitFor(() => accion(/Los del jueves/))).toBeVisible()
+    expect(accion(/Fútbol de la oficina/)).toBeVisible()
     expect(router.state.location.pathname).toBe('/')
   })
 
@@ -251,7 +253,7 @@ describe('Hub con cuenta (US-12)', () => {
     expect(screen.getByRole('heading', { name: 'Ajustes del grupo' })).toBeVisible()
     const control = await waitFor(() => interruptor('Grupo público'))
     expect(control).not.toBeChecked()
-    expect(screen.getByText('Solo entra quien tiene el link.')).toBeVisible()
+    expect(screen.getByText('Privado: aparece en la lista con candado. Se entra con el código o con el link.')).toBeVisible()
 
     // Cuando activo "Grupo público"
     await userEvent.setup().click(control)
@@ -261,7 +263,7 @@ describe('Hub con cuenta (US-12)', () => {
       expect(pedidos).toContainEqual(expect.objectContaining({ metodo: 'PUT', ruta: `/api/grupos/${grupo.id}/visibilidad`, cuerpo: { publico: true } })),
     )
     await waitFor(() => expect(interruptor('Grupo público')).toBeChecked())
-    expect(screen.getByText('Aparece en Grupos públicos. Cualquiera ve la tabla, pero no el link.')).toBeVisible()
+    expect(screen.getByText('Público: cualquiera lo encuentra en Buscar grupos y entra.')).toBeVisible()
   })
 
   it('si falla el cambio, el interruptor vuelve y dice "No se pudo cambiar. Probá de nuevo."', async () => {
@@ -280,7 +282,8 @@ describe('Hub con cuenta (US-12)', () => {
     abrir(`/g/${grupo.id}`)
     await esperarHub('Los del jueves')
     expect(await waitFor(() => interruptor('Grupo público'))).toBeDisabled()
-    expect(screen.getByText('Necesita conexión')).toBeVisible()
+    // US-13: "Cambiar código" también dice "Necesita conexión"
+    expect(screen.getAllByText('Necesita conexión')[0]).toBeVisible()
   })
 })
 
@@ -397,94 +400,3 @@ describe('Mi perfil /yo (US-12)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
 })
-
-describe('Grupos públicos /explorar (US-12)', () => {
-  it('lista los grupos públicos con nombre y "23 partidos"', async () => {
-    conectar({
-      'GET /api/publicos': ok([
-        { idPublico: ID_PUBLICO, nombre: 'Fútbol de los martes', jugadores: 12, partidos: 23, ultimoPartidoEn: 2 },
-        { idPublico: 'OtroPublicoOtroPublic1', nombre: 'Los del jueves', jugadores: 10, partidos: 1, ultimoPartidoEn: 1 },
-      ]),
-    })
-    abrir('/explorar')
-    expect(await screen.findByRole('heading', { name: 'Grupos públicos' })).toBeVisible()
-    const martes = await screen.findByRole('link', { name: /Fútbol de los martes/ })
-    expect(martes).toHaveAttribute('href', `/publico/${ID_PUBLICO}`)
-    expect(within(martes).getByText('23 partidos')).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Buscar por nombre' })).toBeVisible()
-  })
-
-  it('buscar manda el texto a la nube; sin resultados dice "No hay grupos públicos con ese nombre."', async () => {
-    conectar({
-      'GET /api/publicos': (p) =>
-        Response.json(
-          new URLSearchParams(p.busqueda).get('q')
-            ? []
-            : [{ idPublico: ID_PUBLICO, nombre: 'Fútbol de los martes', jugadores: 12, partidos: 23, ultimoPartidoEn: 2 }],
-        ),
-    })
-    abrir('/explorar')
-    await screen.findByRole('link', { name: /Fútbol de los martes/ })
-    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Buscar por nombre' }), 'basquet')
-    expect(await screen.findByText('No hay grupos públicos con ese nombre.', {}, { timeout: 2000 })).toBeVisible()
-    expect(pedidos.some((p) => new URLSearchParams(p.busqueda).get('q') === 'basquet')).toBe(true)
-  })
-
-  it('sin grupos públicos: "Todavía no hay grupos públicos."', async () => {
-    conectar({ 'GET /api/publicos': ok([]) })
-    abrir('/explorar')
-    expect(await screen.findByText('Todavía no hay grupos públicos.')).toBeVisible()
-  })
-
-  it('sin señal: "Necesitás conexión para ver los grupos públicos." y "Reintentar"', async () => {
-    sinSenal()
-    abrir('/explorar')
-    expect(await screen.findByText('Necesitás conexión para ver los grupos públicos.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible()
-  })
-})
-
-describe('Grupo público /publico/:idPublico (US-12)', () => {
-  const detalle = {
-    idPublico: ID_PUBLICO,
-    nombre: 'Fútbol de los martes',
-    estadisticas: [
-      { nombre: 'Juan', invitado: false, pj: 2, goles: 3, asistencias: 1, promedio: 1.5, estrellas: 4.5 },
-      { nombre: 'Pedro', invitado: false, pj: 2, goles: 1, asistencias: 0, promedio: 0.5, estrellas: null },
-    ],
-    ultimoPartido: {
-      empezadoEn: new Date(2026, 11, 1, 20, 5).getTime(),
-      terminadoEn: new Date(2026, 11, 1, 21, 5).getTime(),
-      marcador: { A: 2, B: 1 },
-      goles: [
-        { nombre: 'Juan', goles: 2 },
-        { nombre: 'Pedro', goles: 1 },
-      ],
-    },
-  }
-
-  it('quien lo ve desde ahí solo puede mirar: tabla y último partido, sin acciones ni link', async () => {
-    conectar({ [`GET /api/publicos/${ID_PUBLICO}`]: ok(detalle) })
-    abrir(`/publico/${ID_PUBLICO}`)
-    expect(await screen.findByRole('heading', { name: 'Fútbol de los martes' })).toBeVisible()
-    const tabla = screen.getByRole('region', { name: 'Tabla' })
-    expect(within(tabla).getByText('Juan')).toBeVisible()
-    expect(within(tabla).getByText('Pedro')).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Último partido' })).toBeVisible()
-    expect(screen.getByText('Para sumarte, pedile el link a alguien del grupo.')).toBeVisible()
-    for (const nombre of ['Armar partido', 'Jugadores', 'Compartir link', 'Puntuar', 'Estadísticas']) {
-      expect(screen.queryByRole('button', { name: nombre })).not.toBeInTheDocument()
-      expect(screen.queryByRole('link', { name: nombre })).not.toBeInTheDocument()
-    }
-    expect(document.body.innerHTML).not.toMatch(/\/g\//)
-  })
-
-  it('si el grupo dejó de ser público: "Este grupo no es público." y "Ver grupos públicos" (caso borde 16)', async () => {
-    conectar({ [`GET /api/publicos/${ID_PUBLICO}`]: conEstado(404, { error: 'no encontrado' }) })
-    const router = abrir(`/publico/${ID_PUBLICO}`)
-    expect(await screen.findByText('Este grupo no es público.')).toBeVisible()
-    await userEvent.setup().click(accion('Ver grupos públicos'))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/explorar'))
-  })
-})
-

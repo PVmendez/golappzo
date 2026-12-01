@@ -13,8 +13,7 @@
 //     elegirSoy(grupoId, jugadorId). 409 → JugadorVinculadoError (no toca "Soy").
 // - desvincular(grupoId): Promise<void>               DELETE /api/grupos/:id/vinculo ("Soy" queda).
 // - cambiarVisibilidad(grupoId, publico): Promise<{ publico, idPublico }>  PUT .../visibilidad.
-// - buscarPublicos(q): Promise<GrupoPublico[]>        GET /api/publicos?q=
-// - obtenerPublico(idPublico): Promise<RespuestaGrupoPublico | null>  404 → null.
+// - (US-13: buscarPublicos y obtenerPublico se reemplazan por src/datos/listaGrupos.ts.)
 // - Errores tipados: JugadorVinculadoError, SinConexionError (fetch rechazado por red).
 // - Hook useSesion(): { usuario, googleClientId } que arranca del cache (sin señal se ve el avatar)
 //   y se refresca con la red.
@@ -22,12 +21,10 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Id } from '../../shared/tipos'
 import {
-  buscarPublicos,
   cambiarVisibilidad,
   desvincular,
   entrarConGoogle,
   JugadorVinculadoError,
-  obtenerPublico,
   obtenerSesion,
   obtenerYo,
   salir,
@@ -282,28 +279,5 @@ describe('grupos públicos (US-12)', () => {
   it('cambiarVisibilidad sin señal tira SinConexionError', async () => {
     sinSenal()
     await expect(cambiarVisibilidad(JUEVES, true)).rejects.toBeInstanceOf(SinConexionError)
-  })
-
-  it('buscarPublicos manda la búsqueda en ?q= y devuelve la lista', async () => {
-    const lista = [{ idPublico: 'PublicoPublicoPublico1', nombre: 'Fútbol de los martes', jugadores: 12, partidos: 23, ultimoPartidoEn: 1 }]
-    nubeFalsa({ 'GET /api/publicos': ok(lista) })
-    expect(await buscarPublicos('futbol')).toEqual(lista)
-    expect(new URLSearchParams(pedidos[0].busqueda).get('q')).toBe('futbol')
-  })
-
-  it('obtenerPublico: 404 (dejó de ser público) → null', async () => {
-    nubeFalsa({})
-    expect(await obtenerPublico('PublicoPublicoPublico1')).toBeNull()
-  })
-
-  it('obtenerPublico devuelve la tabla y el último partido', async () => {
-    const detalle = { idPublico: 'PublicoPublicoPublico1', nombre: 'Fútbol de los martes', estadisticas: [], ultimoPartido: null }
-    nubeFalsa({ 'GET /api/publicos/PublicoPublicoPublico1': ok(detalle) })
-    expect(await obtenerPublico('PublicoPublicoPublico1')).toEqual(detalle)
-  })
-
-  it('buscarPublicos sin señal tira SinConexionError', async () => {
-    sinSenal()
-    await expect(buscarPublicos('')).rejects.toBeInstanceOf(SinConexionError)
   })
 })
