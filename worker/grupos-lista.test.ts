@@ -489,6 +489,33 @@ describe('migración 0005: grupos que ya existían (caso borde 21)', () => {
     expect(await alPrivado.json()).toEqual({ grupoId: 'PrivadoViejoPrivadoVi1' })
   })
 
+  it('migración 0006: los grupos viejos sin código reciben uno, distinto por grupo, y se entra con él', async () => {
+    const d1 = crearD1EnMemoria({ antesDe: '0006' })
+    const s = d1.sqlite
+    s.prepare('INSERT INTO grupos (id, nombre, creado_en, id_publico) VALUES (?, ?, ?, ?)').run(
+      'SinCodigoSinCodigoSin1',
+      'Sin código',
+      1,
+      'IdPublicoSinCodigoIdP1',
+    )
+    s.prepare('INSERT INTO grupos (id, nombre, creado_en, id_publico, codigo) VALUES (?, ?, ?, ?, ?)').run(
+      'ConCodigoConCodigoCon1',
+      'Con código',
+      2,
+      'IdPublicoConCodigoIdP1',
+      'K7P2QX',
+    )
+
+    for (const sql of migracionesDesde('0006')) s.exec(sql)
+
+    const filas = s.prepare('SELECT id, codigo FROM grupos ORDER BY creado_en').all() as { id: string; codigo: string }[]
+    expect(filas[0].codigo).toMatch(CODIGO)
+    expect(filas[1].codigo).toBe('K7P2QX')
+    const api = nubeSobre(d1)
+    const res = await api('POST', '/api/grupos-lista/IdPublicoSinCodigoIdP1/entrar', { codigo: filas[0].codigo })
+    expect(await res.json()).toEqual({ grupoId: 'SinCodigoSinCodigoSin1' })
+  })
+
   it('crea la tabla intentos_codigo', () => {
     const columnas = nube.d1.sqlite
       .prepare("SELECT name FROM pragma_table_info('intentos_codigo') ORDER BY name")
