@@ -381,8 +381,8 @@ describe('nadie se hace pasar por mí: /sync (US-14)', () => {
   it('nadie se hace pasar por mí: la nube descarta puntuaciones a nombre de mi jugador sin mi cookie', async () => {
     // Dado que "Juan" está vinculado a mi cuenta
     // Cuando otro celular (sin sesión, o con otra cuenta) manda una puntuación como Juan
-    const sinSesion = await sync([pu('Juan', 'Pedro', 1)])
-    const deOtraCuenta = await sync([pu('Juan', 'Nico', 1)], deAna)
+    const sinSesion = await sync([pu('Juan', 'Tincho', 1)])
+    const deOtraCuenta = await sync([pu('Juan', 'Tincho', 1)], deAna)
     // Entonces la nube responde 200 pero no la guarda
     expect(sinSesion.status).toBe(200)
     expect(deOtraCuenta.status).toBe(200)
@@ -390,8 +390,8 @@ describe('nadie se hace pasar por mí: /sync (US-14)', () => {
   })
 
   it('el resto del lote se escribe igual (solo se descarta la de mi jugador)', async () => {
-    const buena = pu('Pedro', 'Juan', 4)
-    const res = await sync([pu('Juan', 'Pedro', 1), buena])
+    const buena = pu('Tincho', 'Juan', 4)
+    const res = await sync([pu('Juan', 'Tincho', 1), buena])
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id)).toEqual([
       { id: buena.id, a_jugador_id: g.id('Juan'), estrellas: 4, actualizado_en: buena.actualizadoEn },
@@ -399,11 +399,11 @@ describe('nadie se hace pasar por mí: /sync (US-14)', () => {
   })
 
   it('con mi cookie la puntuación de mi jugador vale y la nube sigue sin guardar quién puntuó', async () => {
-    const mia = pu('Juan', 'Pedro', 5)
+    const mia = pu('Juan', 'Tincho', 5)
     const res = await sync([mia], deValentino)
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id)).toEqual([
-      { id: mia.id, a_jugador_id: g.id('Pedro'), estrellas: 5, actualizado_en: mia.actualizadoEn },
+      { id: mia.id, a_jugador_id: g.id('Tincho'), estrellas: 5, actualizado_en: mia.actualizadoEn },
     ])
     const columnas = nube.d1.sqlite
       .prepare(`SELECT name FROM pragma_table_info('puntuaciones_anonimas')`)
@@ -413,7 +413,7 @@ describe('nadie se hace pasar por mí: /sync (US-14)', () => {
   })
 
   it('jugadores sin cuenta siguen igual: su puntuación vale sin cookie', async () => {
-    const res = await sync([pu('Tincho', 'Pedro', 3)])
+    const res = await sync([pu('Nico', 'Pedro', 3)])
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id)).toHaveLength(1)
   })

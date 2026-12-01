@@ -24,7 +24,7 @@ export type { EstrellasRecibidas }
  * Si las estrellas no cambian, no escribe nada y devuelve la que estaba. US-12: `id` aleatorio,
  * uno por (partido, de, a), que se conserva al cambiar las estrellas.
  * Tira PuntuacionInvalidaError sin escribir si: estrellas no es entero de 1 a 5, de = a, de o a
- * no jugaron el partido, el partido no está en el celular, sigue en curso o pasaron más de
+ * no jugaron el partido, son de equipos distintos (nunca al rival), el partido no está en el celular, sigue en curso o pasaron más de
  * 24 h desde terminadoEn.
  */
 export async function puntuar(partidoId: Id, deJugadorId: Id, aJugadorId: Id, estrellas: number): Promise<Puntuacion> {
@@ -39,6 +39,7 @@ export async function puntuar(partidoId: Id, deJugadorId: Id, aJugadorId: Id, es
       [partidoId, aJugadorId],
     ])
     if (!de || !a) throw new PuntuacionInvalidaError('Solo se puntúa entre los que jugaron el partido.')
+    if (de.equipo !== a.equipo) throw new PuntuacionInvalidaError('Solo se puntúa a compañeros de tu equipo.')
     const clave: [Id, Id, Id] = [partidoId, deJugadorId, aJugadorId]
     const previa = await db.puntuaciones.get(clave)
     const ahora = Date.now()

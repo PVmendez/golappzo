@@ -239,10 +239,10 @@ async function validarReferencias(db: D1Database, grupoId: string, lote: LoteSyn
 /**
  * Puntuaciones del lote que cumplen las reglas de US-11; las demás se descartan en silencio
  * (no cortan el lote). Reglas: estrellas entero de 1 a 5, de ≠ a, partido del grupo y terminado
- * (en D1 o en este mismo lote), los dos jugaron ese partido (partido_jugadores en D1 o en el
- * lote) y actualizadoEn ≤ terminadoEn + 24 h. US-12: si el `id` ya existe en D1 con otro partido
+ * (en D1 o en este mismo lote), los dos jugaron ese partido EN EL MISMO EQUIPO (partido_jugadores
+ * en D1 o en el lote; nunca al rival) y actualizadoEn ≤ terminadoEn + 24 h. US-12: si el `id` ya existe en D1 con otro partido
  * u otro jugador puntuado, se descarta; y las nuevas que harían que un jugador reciba más de
- * (jugadores del partido − 1) puntuaciones en ese partido, también. Si llegan dos con el mismo
+ * (jugadores de su equipo − 1) puntuaciones en ese partido, también. Si llegan dos con el mismo
  * id, queda la de actualizadoEn mayor. Llamar después de validarReferencias.
  */
 async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSync): Promise<Puntuacion[]> {
@@ -276,33 +276,36 @@ async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSy
   for (const f of enBase.results) terminado.set(f.id, f.terminado_en ?? terminado.get(f.id) ?? null)
 
   const delGrupo = idsPartidos.filter((id) => terminado.has(id))
-  const jugaron = new Set<string>()
-  for (const pj of lote.partidoJugadores) jugaron.add(`${pj.partidoId}|${pj.jugadorId}`)
+  // partido|jugador → equipo. El de D1 gana sobre el del lote (no se pisa al subir).
+  const equipoDe = new Map<string, string>()
+  for (const pj of lote.partidoJugadores) equipoDe.set(`${pj.partidoId}|${pj.jugadorId}`, pj.equipo)
   if (delGrupo.length > 0) {
     const r = await db
-      .prepare('SELECT partido_id, jugador_id FROM partido_jugadores WHERE partido_id IN (SELECT value FROM json_each(?1))')
+      .prepare('SELECT partido_id, jugador_id, equipo FROM partido_jugadores WHERE partido_id IN (SELECT value FROM json_each(?1))')
       .bind(JSON.stringify(delGrupo))
-      .all<{ partido_id: string; jugador_id: string }>()
-    for (const f of r.results) jugaron.add(`${f.partido_id}|${f.jugador_id}`)
+      .all<{ partido_id: string; jugador_id: string; equipo: string }>()
+    for (const f of r.results) equipoDe.set(`${f.partido_id}|${f.jugador_id}`, f.equipo)
   }
 
   const validas = candidatas.filter((p) => {
     const fin = terminado.get(p.partidoId)
     if (fin === undefined || fin === null) return false
     if (p.actualizadoEn > fin + PLAZO_PUNTUAR_MS) return false
-    return jugaron.has(`${p.partidoId}|${p.deJugadorId}`) && jugaron.has(`${p.partidoId}|${p.aJugadorId}`)
+    // Solo a compañeros del propio equipo en ese partido, nunca al rival.
+    const equipoDeQuien = equipoDe.get(`${p.partidoId}|${p.deJugadorId}`)
+    return equipoDeQuien !== undefined && equipoDeQuien === equipoDe.get(`${p.partidoId}|${p.aJugadorId}`)
   })
 
   // Tope (US-12): sin quién puntuó, nada impide mandar ids nuevos sin fin para el mismo `a`. Un
-  // jugador puede recibir como mucho (jugadores del partido − 1) puntuaciones por partido: las
-  // NUEVAS que pasen ese tope se descartan en silencio; las de un id existente siempre pasan.
+  // jugador puede recibir como mucho (compañeros de su equipo en ese partido − 1) puntuaciones:
+  // las NUEVAS que pasen ese tope se descartan en silencio; las de un id existente siempre pasan.
   const existentesIds = new Set(ocupados.map((f) => f.id))
   const nuevas = validas.filter((p) => !existentesIds.has(p.id))
   if (nuevas.length === 0) return validas
-  const jugadoresPorPartido = new Map<string, number>()
-  for (const clave of jugaron) {
-    const partidoId = clave.slice(0, clave.indexOf('|'))
-    jugadoresPorPartido.set(partidoId, (jugadoresPorPartido.get(partidoId) ?? 0) + 1)
+  const porEquipo = new Map<string, number>()
+  for (const [clave, equipo] of equipoDe) {
+    const partidoEquipo = `${clave.slice(0, clave.indexOf('|'))}|${equipo}`
+    porEquipo.set(partidoEquipo, (porEquipo.get(partidoEquipo) ?? 0) + 1)
   }
   const recibidas = new Map<string, number>()
   const partidosNuevas = [...new Set(nuevas.map((p) => p.partidoId))]
@@ -317,7 +320,8 @@ async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSy
   return validas.filter((p) => {
     if (existentesIds.has(p.id)) return true
     const clave = `${p.partidoId}|${p.aJugadorId}`
-    const tope = (jugadoresPorPartido.get(p.partidoId) ?? 0) - 1
+    const equipo = equipoDe.get(clave)
+    const tope = (porEquipo.get(`${p.partidoId}|${equipo}`) ?? 0) - 1
     const ya = recibidas.get(clave) ?? 0
     if (ya >= tope) return false
     recibidas.set(clave, ya + 1)

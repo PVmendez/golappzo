@@ -34,9 +34,9 @@ function casilla(page: Page, nombre: string): Locator {
   return page.getByRole('checkbox', { name: new RegExp(`^${escapar(nombre)}( Invitado)?$`) })
 }
 
-/** El organizador arma y termina un partido 0–0 de Juan y Tincho (A) contra Pedro y Nico (B). */
+/** El organizador arma y termina un partido 0–0 de Juan, Tincho y Pedro (A) contra Nico, Rulo y Lucho (B). */
 async function partidoTerminado(page: Page, nombreGrupo: string) {
-  const equipos = { Juan: 'A', Tincho: 'A', Pedro: 'B', Nico: 'B' } as const
+  const equipos = { Juan: 'A', Tincho: 'A', Pedro: 'A', Nico: 'B', Rulo: 'B', Lucho: 'B' } as const
   const grupoId = await crearGrupoCon(page, nombreGrupo, [...Object.keys(equipos), 'Fede'])
   await page.goto(`/g/${grupoId}`)
   await page.getByRole('link', { name: 'Armar partido' }).or(page.getByRole('button', { name: 'Armar partido' })).click()
@@ -118,8 +118,11 @@ test('Juan puntúa desde su celular', async ({ page, browser }) => {
   await expect(juan.getByRole('heading', { name: '¿Quién sos?' })).toBeVisible()
   await expect(juan.getByRole('button', { name: 'Fede' })).toHaveCount(0)
   await juan.getByRole('button', { name: 'Juan', exact: true }).click()
-  await expect(juan.getByText('Puntuá a los que jugaron. Es anónimo: solo se ve el promedio.')).toBeVisible()
+  await expect(juan.getByText('Puntuá a tus compañeros de equipo. Es anónimo: solo se ve el promedio.')).toBeVisible()
   await expect(fila(juan, 'Juan')).toHaveCount(0)
+  // Solo sus compañeros del Equipo A: a los rivales (Nico, Rulo y Lucho) no los puede puntuar
+  await expect(fila(juan, 'Tincho')).toBeVisible()
+  for (const rival of ['Nico', 'Rulo', 'Lucho']) await expect(fila(juan, rival)).toHaveCount(0)
   await estrella(juan, 'Pedro', 4).click()
 
   // Entonces la puntuación queda guardada
@@ -150,7 +153,7 @@ test('saltear', async ({ page, browser }) => {
   const { contexto, pagina } = await celularDe(browser)
   await pagina.goto(`/g/${grupoId}/puntuar/${partidoId}`)
   await pagina.getByRole('button', { name: 'Nico', exact: true }).click()
-  await expect(fila(pagina, 'Pedro')).toBeVisible()
+  await expect(fila(pagina, 'Rulo')).toBeVisible()
   // Cuando toco "Listo" sin puntuar a nadie
   await accion(pagina, 'Listo').click()
   // Entonces vuelvo al grupo y no se guarda nada
@@ -168,16 +171,26 @@ test('puntuar sin señal', async ({ page, browser }) => {
   await expect(fila(pagina, 'Pedro')).toBeVisible()
   await contexto.setOffline(true)
 
-  // Cuando puntúo a 3 compañeros
+  // Cuando puntúo a mis 2 compañeros
   await estrella(pagina, 'Tincho', 5).click()
   await estrella(pagina, 'Pedro', 4).click()
-  await estrella(pagina, 'Nico', 2).click()
-  await expect(estrella(pagina, 'Nico', 2)).toBeChecked()
+  await expect(estrella(pagina, 'Pedro', 4)).toBeChecked()
   expect(await sumaDeEstrellas(page, grupoId)).toBe(0)
 
   // Entonces se suben cuando vuelve la señal
   await contexto.setOffline(false)
-  await expect.poll(() => sumaDeEstrellas(page, grupoId), { timeout: 40_000 }).toBe(11)
+  await expect.poll(() => sumaDeEstrellas(page, grupoId), { timeout: 40_000 }).toBe(9)
+  await contexto.close()
+})
+
+test('solo puntúo a mi equipo: si soy del B veo solo al B', async ({ page, browser }) => {
+  const { grupoId, partidoId } = await partidoTerminado(page, 'Mi equipo e2e')
+  const { contexto, pagina } = await celularDe(browser)
+  await pagina.goto(`/g/${grupoId}/puntuar/${partidoId}`)
+  await pagina.getByRole('button', { name: 'Rulo', exact: true }).click()
+  await expect(fila(pagina, 'Lucho')).toBeVisible()
+  await expect(fila(pagina, 'Nico')).toBeVisible()
+  for (const rival of ['Juan', 'Tincho', 'Pedro']) await expect(fila(pagina, rival)).toHaveCount(0)
   await contexto.close()
 })
 

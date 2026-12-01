@@ -44,7 +44,7 @@ async function partidoTerminado() {
     grupoId: grupo.id,
     formato: 5,
     cambioArqueroMin: 6,
-    equipos: { [ids['Juan']]: 'A', [ids['Tincho']]: 'A', [ids['Pedro']]: 'B', [ids['Nico']]: 'B' },
+    equipos: { [ids['Juan']]: 'A', [ids['Tincho']]: 'B', [ids['Pedro']]: 'A', [ids['Nico']]: 'B' },
   })
   vi.setSystemTime(TERMINO)
   await terminarPartido(partido.id)

@@ -10,7 +10,7 @@
 //   celular." y un botón por jugador del partido (nombre accesible = nombre del jugador, con
 //   " (inv.)" opcional si es invitado). Al tocar uno se guarda en `golappzo:soy:<grupoId>`.
 // - Paso "Puntuar": un elemento con texto "Sos Juan · Cambiar" donde "Cambiar" es un botón
-//   (vuelve al paso 1); texto "Puntuá a los que jugaron. Es anónimo: solo se ve el promedio.";
+//   (vuelve al paso 1); texto "Puntuá a tus compañeros de equipo. Es anónimo: solo se ve el promedio.";
 //   las filas están dentro de region/group "Equipo A" / "Equipo B"; cada fila es un
 //   `radiogroup` con nombre = nombre del jugador y 5 `radio` con nombres "1 estrella",
 //   "2 estrellas", …, "5 estrellas". La puntuación guardada es el radio marcado (checked).
@@ -93,12 +93,12 @@ function relojEn(ahora: number) {
 }
 
 /**
- * Grupo con Juan y Tincho (A), Pedro y Nico (B), Fede (del grupo, no jugó) y un partido
+ * Grupo con Juan, Tincho, Pedro y Nico (A), Rulo y Lucho (B), Fede (del grupo, no jugó) y un partido
  * terminado a las 21:05 (o lo que diga `extra`).
  */
 function datosDelGrupo(extra: Partial<Partido> = {}) {
   const grupo: Grupo = { id: GRUPO_ID, nombre: 'Fútbol de los martes', creadoEn: EMPEZO - 7 * 24 * HORA }
-  const nombres = ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede']
+  const nombres = ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede', 'Rulo', 'Lucho']
   const ids: Record<string, Id> = {}
   const jugadores: Jugador[] = nombres.map((nombre, i) => {
     ids[nombre] = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
@@ -114,7 +114,7 @@ function datosDelGrupo(extra: Partial<Partido> = {}) {
     terminadoEn: TERMINO,
     ...extra,
   }
-  const equipos: Record<string, Equipo> = { Juan: 'A', Tincho: 'A', Pedro: 'B', Nico: 'B' }
+  const equipos: Record<string, Equipo> = { Juan: 'A', Tincho: 'A', Pedro: 'A', Nico: 'A', Rulo: 'B', Lucho: 'B' }
   const partidoJugadores: PartidoJugador[] = Object.entries(equipos).map(([n, equipo]) => ({
     partidoId: partido.id,
     jugadorId: ids[n],
@@ -180,7 +180,7 @@ describe('Puntuar compañeros (US-11)', () => {
     expect(screen.getByText('Elegí tu nombre. Lo recordamos en este celular.')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Juan' }))
     await waitFor(() => expect(porTextoExacto('Sos Juan · Cambiar')).toBeVisible())
-    expect(screen.getByText('Puntuá a los que jugaron. Es anónimo: solo se ve el promedio.')).toBeVisible()
+    expect(screen.getByText('Puntuá a tus compañeros de equipo. Es anónimo: solo se ve el promedio.')).toBeVisible()
     await user.click(estrella('Pedro', 4))
 
     // Entonces la puntuación queda guardada
@@ -261,15 +261,40 @@ describe('Puntuar compañeros (US-11)', () => {
 
     // Entonces Juan no aparece en la lista
     expect(queryFilaJugador('Juan')).not.toBeInTheDocument()
-    // Y los demás aparecen agrupados por equipo (compañeros y rivales), con 5 estrellas cada uno
+    // Y aparecen solo sus compañeros del Equipo A, con 5 estrellas cada uno
     expect(within(seccionEquipo('A')).getByRole('radiogroup', { name: 'Tincho' })).toBeVisible()
-    expect(within(seccionEquipo('B')).getByRole('radiogroup', { name: 'Pedro' })).toBeVisible()
-    expect(within(seccionEquipo('B')).getByRole('radiogroup', { name: 'Nico' })).toBeVisible()
+    expect(within(seccionEquipo('A')).getByRole('radiogroup', { name: 'Pedro' })).toBeVisible()
+    expect(within(seccionEquipo('A')).getByRole('radiogroup', { name: 'Nico' })).toBeVisible()
     expect(queryFilaJugador('Fede')).not.toBeInTheDocument()
     for (const n of ['Tincho', 'Pedro', 'Nico']) {
       expect(within(filaJugador(n)).getAllByRole('radio')).toHaveLength(5)
       expect(marcadas(n)).toBe(0)
     }
+  })
+
+  it('solo puntúo a mi equipo: los rivales no aparecen', async () => {
+    // Dado que jugué en el Equipo A
+    relojEn(TERMINO + HORA)
+    const { ids, partido } = await enElCelular()
+    localStorage.setItem(`golappzo:soy:${GRUPO_ID}`, ids['Juan'])
+    abrir(`/g/${GRUPO_ID}/puntuar/${partido.id}`)
+    await waitFor(() => expect(filaJugador('Pedro')).toBeVisible())
+
+    // Entonces no veo a Rulo ni a Lucho (Equipo B) ni ninguna sección del rival
+    expect(queryFilaJugador('Rulo')).not.toBeInTheDocument()
+    expect(queryFilaJugador('Lucho')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Equipo B' })).not.toBeInTheDocument()
+    expect(screen.getByText('Puntuá a tus compañeros de equipo. Es anónimo: solo se ve el promedio.')).toBeVisible()
+  })
+
+  it('si soy del Equipo B, puntúo solo a los del B', async () => {
+    relojEn(TERMINO + HORA)
+    const { ids, partido } = await enElCelular()
+    localStorage.setItem(`golappzo:soy:${GRUPO_ID}`, ids['Rulo'])
+    abrir(`/g/${GRUPO_ID}/puntuar/${partido.id}`)
+    await waitFor(() => expect(filaJugador('Lucho')).toBeVisible())
+    expect(within(seccionEquipo('B')).getByRole('radiogroup', { name: 'Lucho' })).toBeVisible()
+    for (const n of ['Juan', 'Tincho', 'Pedro', 'Nico']) expect(queryFilaJugador(n)).not.toBeInTheDocument()
   })
 
   it('cambiar una puntuación', async () => {

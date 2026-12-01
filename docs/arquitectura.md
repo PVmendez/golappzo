@@ -196,6 +196,10 @@ La cuenta es opcional: todo lo de antes sigue andando sin ella (el link del grup
   sin acentos, minúsculas, espacios simples).
 - **Estrellas anónimas**: la nube guarda las puntuaciones en `puntuaciones_anonimas` (`id`,
   `partido_id`, `a_jugador_id`, `estrellas`, `actualizado_en`), sin quién puntuó.
+- **Solo a tu equipo**: `POST /sync` descarta en silencio una puntuación si `deJugadorId` y
+  `aJugadorId` no están en el mismo equipo de ese partido (`partido_jugadores.equipo`, de D1 o
+  del mismo lote). El tope por jugador es (jugadores de su equipo − 1). `puntuar()` en el
+  celular aplica la misma regla y la pantalla solo muestra a los compañeros.
 
 ### En el celular (`src/datos/cuenta.ts`)
 

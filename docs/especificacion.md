@@ -682,8 +682,10 @@ ganados/perdidos por jugador (R2); compartir resumen como imagen (R2).
    partido): título "¿Quién sos?", texto "Elegí tu nombre. Lo recordamos en este celular.",
    botones con los nombres de los que jugaron ese partido. Al tocar uno se guarda.
 2. **Puntuar**: arriba "Sos Juan · Cambiar" ("Cambiar" vuelve al paso 1). Texto "Puntuá a
-   los que jugaron. Es anónimo: solo se ve el promedio." Lista de todos los que jugaron
-   menos Juan, agrupados por equipo; cada fila: nombre y 5 estrellas grandes (≥ 44 px).
+   tus compañeros de equipo. Es anónimo: solo se ve el promedio." Bloque "Tu equipo · A"
+   con los compañeros de Juan en ese partido (nunca los rivales; ver "Solo a tu equipo" en
+   `docs/decisiones.md`); cada fila: nombre y 5 estrellas grandes (≥ 44 px). Si no tuvo
+   compañeros: "No tuviste compañeros en este partido."
    - Tocar una estrella guarda al instante la puntuación (1 a 5) y muestra "Guardado". Si
      no se pudo guardar en el celular, vuelve al valor anterior y muestra "No se pudo
      guardar. Probá de nuevo."
@@ -742,8 +744,8 @@ Escenario: puntuar sin señal
 ```
 
 ### Fuera de alcance
-Verificar la identidad de quien puntúa (sin cuentas, se confía); puntuar a rivales con
-reglas distintas; comentarios; MVP del partido; usar las estrellas para armar equipos (R2).
+Verificar la identidad de quien puntúa sin cuenta (se confía; con jugador vinculado lo valida
+la nube desde US-14); puntuar a rivales (se decidió que nunca, solo a tu equipo); comentarios; MVP del partido; usar las estrellas para armar equipos (R2).
 
 ---
 
