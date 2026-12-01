@@ -68,6 +68,7 @@ const soloEvento = (e: Evento): Evento => ({
 })
 
 const soloPuntuacion = (p: Puntuacion): Puntuacion => ({
+  id: p.id,
   partidoId: p.partidoId,
   deJugadorId: p.deJugadorId,
   aJugadorId: p.aJugadorId,
@@ -94,7 +95,10 @@ async function armarLote(grupoId: Id, pendientes: Pendiente[]): Promise<LoteSync
       eventos: (await db.eventos.bulkGet(claves('evento'))).filter(definida).map(soloEvento),
     }
     // La clave va solo si hay puntuaciones (los lotes sin ella siguen siendo los de antes).
-    const puntuaciones = (await db.puntuaciones.bulkGet(puClaves)).filter(definida).map(soloPuntuacion)
+    const puntuaciones = (await db.puntuaciones.bulkGet(puClaves))
+      .filter(definida)
+      .filter((p) => Boolean(p.id)) // sin id la nube la descarta; la versión 4 de Dexie se lo asigna
+      .map(soloPuntuacion)
     if (puntuaciones.length > 0) lote.puntuaciones = puntuaciones
     // El grupo va siempre: es idempotente y garantiza que exista en la nube antes que sus hijos.
     if (grupo) lote.grupo = soloGrupo(grupo)
@@ -259,7 +263,8 @@ async function subidasDelGrupo(grupoId: Id): Promise<PuntuacionSubida[]> {
  * Idempotente por id; no borra lo local que todavía no se subió; un `terminadoEn` no nulo
  * gana sobre uno nulo. Los agregados de estrellas reemplazan a los anteriores del grupo en la
  * tabla `estrellas`, junto con las puntuaciones propias ya subidas antes del GET (que la nube
- * cuenta en esos agregados); las puntuaciones propias no se tocan. Nunca tira.
+ * cuenta en esos agregados); las puntuaciones propias no se tocan. US-12: `publico`,
+ * `idPublico` y `vinculados` van a la tabla `infoGrupos`. Nunca tira.
  *
  * Carrera con `sincronizar` (★ contada dos veces): antes de leer las propias ya subidas espera
  * el `sincronizar` en curso del grupo. Si durante el GET se confirmó alguna puntuación propia
@@ -298,6 +303,7 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     db.estrellas,
     db.puntuacionesSubidas,
     db.pendientes,
+    db.infoGrupos,
   ]
   await db.transaction('rw', tablas, async () => {
     // Se decide antes de escribir partidos: subidasDelGrupo filtra por los partidos locales.
@@ -313,6 +319,17 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     )
     await db.partidoJugadores.bulkPut(datos.partidoJugadores)
     await db.eventos.bulkPut(datos.eventos)
+    // US-12: visibilidad y jugadores con cuenta (si el Worker los manda).
+    if (datos.publico !== undefined || datos.vinculados !== undefined) {
+      const previa = await db.infoGrupos.get(grupoId)
+      await db.infoGrupos.put({
+        grupoId,
+        publico: datos.publico ?? previa?.publico ?? false,
+        idPublico: datos.idPublico !== undefined ? datos.idPublico : (previa?.idPublico ?? null),
+        vinculados: datos.vinculados ?? previa?.vinculados ?? [],
+        actualizadoEn: Date.now(),
+      })
+    }
     if (estrellasConfiables) {
       await db.estrellas.put({ grupoId, jugadores: datos.estrellas, propiasIncluidas, bajadoEn: Date.now() })
     }

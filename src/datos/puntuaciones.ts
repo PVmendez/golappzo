@@ -4,6 +4,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { EstrellasRecibidas } from '../../shared/estadisticas'
 import { estrellasValidas, puntuacionAbierta } from '../../shared/puntuaciones'
+import { nuevoId } from '../../shared/ids'
 import type { Id, Puntuacion } from '../../shared/tipos'
 import { claveCompuesta, db, encolar, type PuntuacionSubida } from './db'
 
@@ -20,7 +21,8 @@ export type { EstrellasRecibidas }
  * Guarda (o cambia) la puntuación de `deJugadorId` a `aJugadorId` en el partido: upsert en
  * `puntuaciones` + pendiente 'puntuacion', en una sola transacción. `actualizadoEn` =
  * Date.now() (o 1 ms después de la versión anterior, para que la nueva siempre gane).
- * Si las estrellas no cambian, no escribe nada y devuelve la que estaba.
+ * Si las estrellas no cambian, no escribe nada y devuelve la que estaba. US-12: `id` aleatorio,
+ * uno por (partido, de, a), que se conserva al cambiar las estrellas.
  * Tira PuntuacionInvalidaError sin escribir si: estrellas no es entero de 1 a 5, de = a, de o a
  * no jugaron el partido, el partido no está en el celular, sigue en curso o pasaron más de
  * 24 h desde terminadoEn.
@@ -44,7 +46,9 @@ export async function puntuar(partidoId: Id, deJugadorId: Id, aJugadorId: Id, es
     if (previa && previa.estrellas === estrellas) return previa
     const actualizadoEn = previa ? Math.max(ahora, previa.actualizadoEn + 1) : ahora
     if (!puntuacionAbierta(partido, actualizadoEn)) throw new PuntuacionInvalidaError('La puntuación de este partido ya cerró.')
-    const puntuacion: Puntuacion = { partidoId, deJugadorId, aJugadorId, estrellas, actualizadoEn }
+    // US-12: el id se genera una vez por (partido, de, a) y se reutiliza al cambiar las estrellas.
+    const id = previa?.id || nuevoId()
+    const puntuacion: Puntuacion = { id, partidoId, deJugadorId, aJugadorId, estrellas, actualizadoEn }
     await db.puntuaciones.put(puntuacion)
     await encolar(partido.grupoId, 'puntuacion', claveCompuesta(...clave))
     return puntuacion

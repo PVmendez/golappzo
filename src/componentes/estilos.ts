@@ -18,3 +18,8 @@ export const tituloPantalla = 'titular text-[2.75rem] break-words'
 
 /** Subtítulo de sección (h2). */
 export const tituloSeccion = 'titular text-[1.75rem]'
+
+/** Link de texto chico (pie de pantalla, "Cambiar", "Desvincular"): al menos 48 px de alto. */
+export const linkTexto =
+  'flex min-h-12 items-center px-4 text-lg underline underline-offset-4 opacity-90 active:opacity-100 ' +
+  'disabled:cursor-not-allowed disabled:opacity-40'

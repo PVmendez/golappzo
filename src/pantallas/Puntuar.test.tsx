@@ -194,7 +194,8 @@ describe('Puntuar compañeros (US-11)', () => {
     )
     await waitFor(() =>
       expect(puntuacionesEnLaNube(nube, partido.id)).toEqual([
-        expect.objectContaining({ de_jugador_id: ids['Juan'], a_jugador_id: ids['Pedro'], estrellas: 4 }),
+        // US-12: la nube no guarda quién puntuó (solo id, a quién y estrellas)
+        expect.objectContaining({ a_jugador_id: ids['Pedro'], estrellas: 4 }),
       ]),
     )
     // Y Pedro no ve que fue Juan: lo que baja cualquier celular no dice quién puntuó

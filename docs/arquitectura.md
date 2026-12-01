@@ -50,7 +50,9 @@ agregarla a `EntidadPendiente` en `src/datos/db.ts`, a `armarLote` en `src/datos
 `eventos` por `partidoId` y `[partidoId+creadoEn]`; `pendientes` y `rechazados` (versión 2)
 por `grupoId`. Versión 3 (US-11): `puntuaciones` y `puntuacionesSubidas` con clave
 `[partidoId+deJugadorId+aJugadorId]` e índice `partidoId` (`puntuaciones` también
-`[partidoId+deJugadorId]`); `estrellas` con clave `grupoId`.
+`[partidoId+deJugadorId]`); `estrellas` con clave `grupoId`. Versión 4 (US-12): `infoGrupos`
+con clave `grupoId` (`publico`, `idPublico`, `vinculados` del último GET) y el upgrade le
+asigna un `id` aleatorio a cada puntuación que ya estaba.
 
 ### Partidos en el celular (`src/datos/partidos.ts`, `src/datos/marcador.ts`)
 
@@ -76,7 +78,10 @@ armado, eventos y puntuaciones: 0 → "Guardado en la nube").
   ahora)` (terminó y `ahora ≤ terminadoEn + 24 h`) y `estrellasValidas` (entero de 1 a 5).
 - `src/datos/puntuaciones.ts`: `puntuar(partidoId, de, a, estrellas)` hace upsert en la tabla
   Dexie `puntuaciones` + pendiente `'puntuacion'` en una transacción (`actualizadoEn = Date.now()`,
-  o 1 ms después de la versión anterior; si las estrellas no cambian no escribe). Tira
+  o 1 ms después de la versión anterior; si las estrellas no cambian no escribe). US-12: cada
+  puntuación tiene un `id` aleatorio (UUID) que se genera la primera vez y se conserva al
+  cambiar las estrellas; viaja en el lote junto con `deJugadorId`, que la nube usa solo para
+  validar y no guarda. Tira
   `PuntuacionInvalidaError` sin escribir si falla alguna regla (las mismas del servidor).
   `misPuntuaciones` / `useMisPuntuaciones(partidoId, deId)` → `aJugadorId → estrellas`.
 - El celular solo guarda las puntuaciones que dio él. Cuando un POST con puntuaciones responde
@@ -163,20 +168,88 @@ menor entre su intervalo y los preferidos registrados, y se reprograma cuando ca
 entrar o salir del Juego). Se eligió esto en vez de que `CargaGrupo` lea la ruta para no
 acoplar la capa de datos al router y para que cualquier pantalla pueda pedir más frecuencia.
 
+## Cuentas de Google y grupos públicos (US-12)
+
+La cuenta es opcional: todo lo de antes sigue andando sin ella (el link del grupo es la llave).
+
+- **Login**: el botón de Google Identity Services le da a la PWA un ID token (JWT RS256). La PWA
+  lo manda a `POST /api/sesion`; el Worker (`worker/google.ts`) verifica la firma con WebCrypto
+  contra `https://www.googleapis.com/oauth2/v3/certs` (claves cacheadas en memoria según
+  `cache-control`; ante un `kid` desconocido vuelve a pedirlas, como mucho cada 5 min), `iss` ∈
+  {`accounts.google.com`, `https://accounts.google.com`}, `aud` = `GOOGLE_CLIENT_ID` y `exp`
+  vigente (60 s de tolerancia). De Google se guarda solo `sub`, nombre y foto; nunca el email.
+- **Config**: `GOOGLE_CLIENT_ID` en `vars` de `wrangler.jsonc` (es público). Vacío = login
+  apagado (`GET /api/sesion` da `googleClientId: null` y `POST` responde 503).
+- **Sesión**: token de 32 bytes aleatorios (base64url) en la cookie `golappzo_sesion`
+  (`HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`, 30 días). D1 guarda solo su
+  SHA-256 hex. Al entrar se borran las sesiones vencidas de esa cuenta.
+- **CSRF**: los POST/PUT/DELETE que usan la cookie (`/api/sesion`, `.../vinculo`) responden 403
+  si viene `Origin` de otro host; los que tienen cuerpo exigen `content-type: application/json`
+  (415), que un formulario de otro sitio no puede mandar.
+- **Vínculo**: una cuenta tiene un jugador por grupo y un jugador una sola cuenta; los invitados
+  no se vinculan. Vincular otro jugador en el mismo grupo reemplaza el anterior.
+- **Público**: `grupos.publico` (0/1) e `id_publico` (22 base62 con `nuevoIdGrupo`, distinto del
+  id secreto; se genera la primera vez que se hace público y se conserva). La búsqueda usa
+  `grupos.nombre_busqueda` = `normalizarBusqueda(nombre)` (`shared/busqueda.ts`: sin acentos,
+  minúsculas, espacios simples), que el Worker escribe al cambiar la visibilidad (el nombre del
+  grupo no cambia nunca). Las respuestas públicas se calculan con `calcularEstadisticas`,
+  `calcularMarcador` y `golesPorJugador` de `shared/` y no llevan ningún id interno.
+- **Estrellas anónimas**: la nube guarda las puntuaciones en `puntuaciones_anonimas` (`id`,
+  `partido_id`, `a_jugador_id`, `estrellas`, `actualizado_en`), sin quién puntuó.
+
+### En el celular (`src/datos/cuenta.ts`)
+
+No se encola nada: entrar, salir, vincular, desvincular y "Grupo público" necesitan señal
+(sin señal tiran `SinConexionError`). Para verse sin señal se guarda una copia en
+`localStorage`: `golappzo:sesion` = `{ usuario, googleClientId }` (solo con sesión) y
+`golappzo:yo` = última `RespuestaYo`. Un 401 borra las dos; los grupos y datos locales quedan.
+
+| Función / hook | Qué hace |
+|---|---|
+| `obtenerSesion()` → `RespuestaSesion` | `GET /api/sesion`; actualiza o borra el cache |
+| `entrarConGoogle(credencial)` → `Usuario` | `POST /api/sesion`; guarda el cache. 401/503 → `CuentaError` |
+| `salir()` | `DELETE /api/sesion`; borra el cache |
+| `obtenerYo()` → `RespuestaYo \| null` | `GET /api/yo`; suma a "Tus grupos" los que faltan (sin tocar el orden de los que estaban). 401 → null |
+| `descargarGruposVinculados(yo)` | Baja los grupos vinculados que no están en el celular |
+| `vincularJugador(grupoId, jugadorId)` | `PUT .../vinculo`; con 200 `elegirSoy`. 409 → `JugadorVinculadoError` |
+| `desvincular(grupoId)` | `DELETE .../vinculo`; "Soy" queda |
+| `cambiarVisibilidad(grupoId, publico)` → `{ publico, idPublico }` | `PUT .../visibilidad`; actualiza `infoGrupos` |
+| `buscarPublicos(q)` → `GrupoPublico[]` | `GET /api/publicos?q=` |
+| `obtenerPublico(idPublico)` → `RespuestaGrupoPublico \| null` | `GET /api/publicos/:id`; 404 → null |
+| `sesionActual()`, `yoGuardado()`, `vinculoEn(grupoId)` | Lecturas del cache, sin red |
+| `useSesion()` → `{ usuario, googleClientId }` | Arranca del cache; refresca al montar y al volver la señal |
+| `useYo()` → `RespuestaYo \| null` | Con sesión pide `/api/yo` al montar y baja los grupos que faltan; PJ/G/A/★ de los grupos que están en el celular se calculan local (US-08) |
+| `useVinculo(grupoId)` → `{ jugadorId, jugadorNombre } \| null` | "Vinculado como …" |
+| `useInfoGrupo(grupoId)` → `{ publico, idPublico, vinculados } \| undefined` | De `infoGrupos` (último GET o último cambio desde este celular) |
+
+Errores: `SinConexionError`, `JugadorVinculadoError`, `CuentaError` (`status`).
+
 ## Modelo (D1)
 
-Ver `migrations/0001_inicial.sql`, `migrations/0002_puntuaciones.sql` y `shared/tipos.ts`:
-`grupos`, `jugadores`, `partidos`, `partido_jugadores`, `eventos` y `puntuaciones`
-(`partido_id`, `de_jugador_id`, `a_jugador_id`, `estrellas` 1–5, `actualizado_en`; PK de las
-tres primeras; tipo `Puntuacion`).
+Ver `migrations/` y `shared/tipos.ts`: `grupos` (más `publico`, `id_publico`,
+`nombre_busqueda` desde 0003), `jugadores`, `partidos`, `partido_jugadores`, `eventos`,
+`puntuaciones_anonimas` (0004: `id` PK, `partido_id`, `a_jugador_id`, `estrellas` 1–5,
+`actualizado_en`; reemplaza a `puntuaciones` de 0002, cuyas filas se copiaron con un id
+aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `foto`),
+`sesiones` (`token_hash` PK, `usuario_id`, `creada_en`, `vence_en`) y `vinculos`
+(`usuario_id`, `grupo_id`, `jugador_id` UNIQUE, `creado_en`; PK `usuario_id, grupo_id`).
 
 ## API
 
 | Método y ruta                         | Qué hace                                         |
 |---------------------------------------|--------------------------------------------------|
 | `GET  /api/salud`                     | `{ ok: true }`                                   |
-| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas |
+| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas + `publico`, `idPublico`, `vinculados` |
 | `POST /api/grupos/:grupoId/sync`      | Recibe un `LoteSync`, inserta idempotente        |
+| `GET  /api/sesion`                    | `RespuestaSesion` (US-12)                        |
+| `POST /api/sesion`                    | Entrar con el ID token de Google                 |
+| `DELETE /api/sesion`                  | Salir                                            |
+| `GET  /api/yo`                        | `RespuestaYo`: perfil y grupos vinculados con números |
+| `PUT  /api/grupos/:grupoId/vinculo`   | Vincular la cuenta con un jugador del grupo      |
+| `DELETE /api/grupos/:grupoId/vinculo` | Desvincular                                      |
+| `PUT  /api/grupos/:grupoId/visibilidad` | Prender/apagar "Grupo público"                 |
+| `GET  /api/publicos?q=`               | Lista de grupos públicos                         |
+| `GET  /api/publicos/:idPublico`       | Tabla y último partido de un grupo público       |
 
 Quien tiene el id del grupo puede leer y escribir en ese grupo (decisión de producto: sin
 cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoId`.
@@ -184,7 +257,9 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
 - `GET /api/grupos/:grupoId` → 200 `RespuestaGrupo` (`LoteSync` con `grupo` obligatorio, en
   camelCase y `invitado` booleano, sin `puntuaciones`) más `estrellas: EstrellasJugador[]`
   (`{ jugadorId, cantidad, suma }` por jugador que recibió, sumando todos los partidos del
-  grupo; nunca dice quién puntuó a quién), o 404 si no existe o el id no es de 22 base62.
+  grupo; nunca dice quién puntuó a quién), `publico: boolean`, `idPublico: string | null` y
+  `vinculados: Id[]` (jugadores con cuenta, sin decir de quién), o 404 si no existe o el id no
+  es de 22 base62.
 - `POST /api/grupos/:grupoId/sync` → 200 `{ ok: true }`. Exige `content-type:
   application/json` (415) y cuerpo de hasta 1 MB (413). Responde 400 `{ error }` sin escribir
   nada si: el cuerpo no es un `LoteSync` válido (campos de más, tipos, nombres de 1 a 40/24
@@ -195,14 +270,42 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   sentencia del batch vuelve a verificar, dentro de la transacción, que ningún id del lote
   esté ocupado en otro grupo/partido; si otro pedido lo ocupó después de validar, se revierte
   todo y responde 409.
-- `puntuaciones` (opcional en el lote): una con forma mal hecha (campos de más, `estrellas` no
-  numérico, ids, `actualizadoEn`) da 400. Las que rompen una regla se descartan en silencio y
-  el resto del lote se escribe igual (200): estrellas no entero de 1 a 5, de = a, el partido no
-  es del grupo o no terminó (vale el `terminado_en` de D1 o, si es nulo, el del mismo lote),
-  alguno no está en `partido_jugadores` (D1 o lote), o `actualizadoEn > terminadoEn + 24 h`.
-  Upsert por PK: gana el `actualizado_en` mayor.
+- `puntuaciones` (opcional en el lote): `{ id, partidoId, deJugadorId, aJugadorId, estrellas,
+  actualizadoEn }`. Una con forma mal hecha (campos de más, `estrellas` no numérico, ids
+  —incluido un `id` con caracteres raros—, `actualizadoEn`) da 400. Las que no traen `id`
+  (clientes anteriores a US-12) y las que rompen una regla se descartan en silencio y el resto
+  del lote se escribe igual (200): estrellas no entero de 1 a 5, de = a, el partido no es del
+  grupo o no terminó (vale el `terminado_en` de D1 o, si es nulo, el del mismo lote), alguno no
+  está en `partido_jugadores` (D1 o lote), `actualizadoEn > terminadoEn + 24 h`, o el `id` ya
+  existe en D1 con otro partido u otro `aJugadorId`. Se guardan en `puntuaciones_anonimas` sin
+  `deJugadorId`; upsert por `id`: gana el `actualizado_en` mayor.
+- `GET /api/sesion` → 200 `{ usuario: Usuario | null, googleClientId: string | null }`. Una
+  cookie inválida o vencida da `usuario: null` (no 401).
+- `POST /api/sesion` `{ credencial }` → 200 `{ usuario }` + `Set-Cookie`; 400 sin credencial;
+  401 token inválido; 403 `Origin` de otro host; 415 sin JSON; 503 sin `GOOGLE_CLIENT_ID`.
+- `DELETE /api/sesion` → 200 `{ ok: true }` siempre (borra la sesión si había) + cookie con
+  `Max-Age=0`; 403 `Origin` de otro host.
+- `GET /api/yo` → 401 sin sesión; 200 `{ usuario, grupos: GrupoDeUsuario[] }` (`grupoId`,
+  `nombre`, `publico`, `jugadorId`, `jugadorNombre`, `pj`, `goles`, `asistencias`,
+  `estrellas: { cantidad, suma }`), con `calcularEstadisticas` sobre los partidos terminados.
+- `PUT /api/grupos/:grupoId/vinculo` `{ jugadorId }` → 200 `{ jugadorId }` (idempotente;
+  reemplaza el vínculo anterior de la cuenta en ese grupo); 400 cuerpo inválido o invitado;
+  401 sin sesión; 403 otro origen; 404 grupo o jugador inexistente o de otro grupo; 409
+  `{ error: 'jugador_vinculado' }` si es de otra cuenta; 415 sin JSON.
+- `DELETE /api/grupos/:grupoId/vinculo` → 200 `{ ok: true }` (idempotente); 401 sin sesión.
+- `PUT /api/grupos/:grupoId/visibilidad` `{ publico: boolean }` → sin sesión (el link es la
+  llave). 200 `{ publico, idPublico }`; 400 cuerpo inválido; 404 grupo inexistente; 415.
+- `GET /api/publicos?q=` → 200 hasta 50 `GrupoPublico` (`idPublico`, `nombre`, `jugadores`,
+  `partidos` terminados, `ultimoPartidoEn`), filtrados por `nombre_busqueda LIKE %q%` (con `q`
+  normalizado y comodines escapados), del último partido terminado más reciente al más viejo;
+  sin partidos al final.
+- `GET /api/publicos/:idPublico` → 200 `{ idPublico, nombre, estadisticas, ultimoPartido }`
+  (`estadisticas` = filas de US-08 sin `jugadorId`; `ultimoPartido` = `{ empezadoEn,
+  terminadoEn, marcador: { A, B }, goles: { nombre, goles }[] } | null`); 404 si no existe o
+  es privado. Solo GET (405 el resto).
 - El cliente valida el GET con `parsearRespuestaGrupo` (mismos tipos, sin tope de elementos:
-  el historial crece sin límite).
+  el historial crece sin límite; `publico`, `idPublico` y `vinculados` opcionales para tolerar
+  un Worker anterior).
 
 ## Puesta en marcha en Cloudflare (una vez, con OK de Pablo)
 

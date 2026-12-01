@@ -174,19 +174,26 @@ function parsearEvento(v: unknown, i: number): Evento {
 /**
  * Forma de una puntuación. Las estrellas solo tienen que ser un número: que sea un entero de
  * 1 a 5 es una regla de negocio que el Worker aplica descartando en silencio (US-11), para
- * que una puntuación mala no corte la subida del resto del lote.
+ * que una puntuación mala no corte la subida del resto del lote. Sin `id` (cliente anterior a
+ * US-12) devuelve null: se descarta en silencio; con un `id` mal formado, el lote es inválido.
  */
-function parsearPuntuacion(v: unknown, i: number): Puntuacion {
+function parsearPuntuacion(v: unknown, i: number): Puntuacion | null {
   const donde = `puntuaciones[${i}]`
   if (!esObjeto(v)) falla(donde, 'debe ser un objeto')
-  soloClaves(v, ['partidoId', 'deJugadorId', 'aJugadorId', 'estrellas', 'actualizadoEn'], donde)
+  soloClaves(v, ['id', 'partidoId', 'deJugadorId', 'aJugadorId', 'estrellas', 'actualizadoEn'], donde)
   if (typeof v.estrellas !== 'number' || !Number.isFinite(v.estrellas)) falla(donde, 'estrellas debe ser un número')
+  const partidoId = id(v, 'partidoId', donde)
+  const deJugadorId = id(v, 'deJugadorId', donde)
+  const aJugadorId = id(v, 'aJugadorId', donde)
+  const actualizadoEn = instante(v, 'actualizadoEn', donde)
+  if (v.id === undefined) return null
   return {
-    partidoId: id(v, 'partidoId', donde),
-    deJugadorId: id(v, 'deJugadorId', donde),
-    aJugadorId: id(v, 'aJugadorId', donde),
+    id: id(v, 'id', donde),
+    partidoId,
+    deJugadorId,
+    aJugadorId,
     estrellas: v.estrellas,
-    actualizadoEn: instante(v, 'actualizadoEn', donde),
+    actualizadoEn,
   }
 }
 
@@ -208,7 +215,11 @@ export function parsearLote(valor: unknown, grupoId: string): LoteSync {
   soloClaves(valor, ['grupo', 'jugadores', 'partidos', 'partidoJugadores', 'eventos', 'puntuaciones'], 'lote')
   const lote: LoteSync = parsearArreglos(valor, grupoId, LIMITES.itemsPorArreglo)
   if (valor.grupo !== undefined) lote.grupo = parsearGrupo(valor.grupo, grupoId)
-  if (valor.puntuaciones !== undefined) lote.puntuaciones = arreglo(valor, 'puntuaciones').map(parsearPuntuacion)
+  if (valor.puntuaciones !== undefined) {
+    lote.puntuaciones = arreglo(valor, 'puntuaciones')
+      .map(parsearPuntuacion)
+      .filter((p): p is Puntuacion => p !== null)
+  }
   return lote
 }
 
@@ -235,5 +246,21 @@ export function parsearRespuestaGrupo(valor: unknown, grupoId: string): Respuest
     valor.estrellas === undefined
       ? []
       : arreglo(valor, 'estrellas', Number.POSITIVE_INFINITY).map(parsearEstrellasJugador)
-  return { grupo, ...parsearArreglos(valor, grupoId, Number.POSITIVE_INFINITY), estrellas }
+  const respuesta: RespuestaGrupo = { grupo, ...parsearArreglos(valor, grupoId, Number.POSITIVE_INFINITY), estrellas }
+  // US-12: opcionales para tolerar un Worker anterior.
+  if (valor.publico !== undefined) {
+    if (typeof valor.publico !== 'boolean') falla('respuesta', 'publico debe ser booleano')
+    respuesta.publico = valor.publico
+  }
+  if (valor.idPublico !== undefined) {
+    if (valor.idPublico !== null && !esIdGrupo(valor.idPublico)) falla('respuesta', 'idPublico inválido')
+    respuesta.idPublico = valor.idPublico
+  }
+  if (valor.vinculados !== undefined) {
+    respuesta.vinculados = arreglo(valor, 'vinculados', Number.POSITIVE_INFINITY).map((v, i) => {
+      if (!esId(v)) falla(`vinculados[${i}]`, 'id inválido')
+      return v
+    })
+  }
+  return respuesta
 }

@@ -1,6 +1,6 @@
 # Especificación del MVP
 
-Especificación funcional de US-01..US-11 para desarrollar sin preguntar. Fuente:
+Especificación funcional de US-01..US-12 para desarrollar sin preguntar. Fuente:
 `docs/producto.md`, issues con label `historia`, `docs/arquitectura.md`. Las decisiones que
 no estaban en esas fuentes están en `docs/decisiones.md`. Textos entre comillas: textos
 exactos de la UI.
@@ -19,6 +19,10 @@ exactos de la UI.
 | `/g/:grupoId/partido/:partidoId/resumen` | Resumen de un partido terminado | US-07, US-08 |
 | `/g/:grupoId/estadisticas` | Estadísticas (tabla + historial) | US-08 |
 | `/g/:grupoId/puntuar/:partidoId` | Puntuar compañeros | US-11 |
+| `/g/:grupoId/vincular` | Vincular mi jugador | US-12 |
+| `/yo` | Mi perfil (con sesión de Google) | US-12 |
+| `/explorar` | Grupos públicos | US-12 |
+| `/publico/:idPublico` | Grupo público en solo lectura | US-12 |
 
 - Cualquier otra ruta redirige a `/`.
 - El worker sirve `index.html` para toda ruta que no sea `/api/*` ni un asset (fallback SPA).
@@ -32,6 +36,8 @@ exactos de la UI.
 - `golappzo:grupos`: ids de grupos abiertos en este celular, con nombre y fecha de último uso.
 - `golappzo:marcador:<partidoId>` = `1`: este celular es el que marca ese partido.
 - `golappzo:soy:<grupoId>` = `jugadorId`: quién es el dueño de este celular (US-11).
+- `golappzo:sesion` y `golappzo:yo`: copia de la sesión de Google (nombre, foto, vínculos por grupo) para
+  mostrarla sin señal (US-12). La sesión de verdad es la cookie.
 
 ### 0.3 Cargar un grupo
 
@@ -793,3 +799,217 @@ Escenario: resumen del último partido e historial
 ### Fuera de alcance
 Ganados/perdidos/empatados, rachas, ranking por temporada y compartir como imagen (R2);
 filtros por fecha.
+
+---
+
+## US-12 (#19) Cuenta de Google opcional y grupos públicos
+
+La cuenta es **opcional** y no da ni quita permisos: el link del grupo sigue siendo la
+llave. Sirve para vincularte con tu jugador (uno por grupo) y ver todos tus grupos y tus
+estadísticas juntas. No se usa para las estrellas.
+
+### Pantallas
+
+**Inicio `/` (y `/?nuevo`), arriba a la derecha**
+- Sin sesión, con señal y con client ID de Google configurado: botón oficial de Google
+  Identity Services ("Sign in with Google", tema oscuro, texto "Acceder con Google" que pone
+  Google según el idioma). En este documento se lo llama "Entrar con Google".
+- Sin señal o sin client ID: no aparece nada; el resto del Inicio igual que en US-01.
+- Con sesión: avatar redondo (foto de Google; si no hay o no carga, la inicial del nombre
+  sobre el color del tema) y el nombre de pila al lado. Tocarlo abre `/yo`. Se ve también
+  sin señal (desde `golappzo:sesion` y `golappzo:yo`).
+- Debajo de "Tus grupos" (o del formulario si no hay grupos), link de texto
+  "Grupos públicos" → `/explorar`. Se muestra siempre; sin señal, `/explorar` lo avisa.
+- Error al entrar (token rechazado, red caída en el medio): "No pudimos entrar. Probá de
+  nuevo." debajo del botón, se va solo a los 5 s.
+
+**Hub `/g/:grupoId`**
+- Sin sesión: nada nuevo de cuentas (ni tarjeta ni avisos).
+- Con sesión y sin vínculo en este grupo: tarjeta debajo de los avisos y antes de los
+  botones grandes: "¿Sos uno de este grupo?" y botón "Vincular mi jugador" →
+  `/g/:grupoId/vincular`. Se puede cerrar con "Ahora no" (se oculta en este celular para
+  este grupo hasta volver a entrar con Google).
+- Con sesión y vinculado: línea chica en el mismo lugar: "Vinculado como Juan · Cambiar"
+  ("Cambiar" → `/g/:grupoId/vincular`).
+- Al pie, sección "Ajustes del grupo" (antes del link "Crear otro grupo"/"Cambiar de grupo"):
+  - Interruptor "Grupo público" (apagado por defecto). Texto debajo: apagado → "Solo entra
+    quien tiene el link."; prendido → "Aparece en Grupos públicos. Cualquiera ve la tabla,
+    pero no el link."
+  - Sin señal: interruptor deshabilitado con el estado conocido y el texto "Necesita
+    conexión".
+  - Al tocarlo se manda a la nube; mientras tanto el interruptor queda deshabilitado. Si
+    falla: vuelve al estado anterior y "No se pudo cambiar. Probá de nuevo."
+  - Lo puede cambiar cualquiera que tenga el link, con o sin sesión. Sin confirmación.
+
+**Vincular mi jugador `/g/:grupoId/vincular`** (sin sesión redirige al hub)
+- Título "¿Cuál sos vos?", texto "Elegí tu jugador. Así ves tus estadísticas desde
+  cualquier celular."
+- Botones grandes con los habituales en orden alfabético (los invitados no aparecen). Si ya
+  hay vínculo, el jugador actual se marca con "(vos)".
+- Tocar un jugador: se manda a la nube; al confirmar, se fija `elegirSoy(grupoId, jugadorId)`,
+  se actualiza `golappzo:sesion` y `golappzo:yo` y vuelve al hub. Si ya tenía otro jugador en este grupo, se
+  reemplaza (un jugador por cuenta por grupo).
+- Si el jugador está vinculado a otra cuenta: "Juan ya está vinculado a otra cuenta" y no
+  cambia nada (ni el vínculo ni "Soy").
+- Si hay vínculo: link de texto al pie "Desvincular" (sin confirmación) → borra el vínculo y
+  vuelve al hub. "Soy Juan" local queda como está.
+- Sin señal: botones deshabilitados y "Necesita conexión".
+
+**Mi perfil `/yo`** (sin sesión redirige a `/`)
+- Arriba: "‹ Volver" (al Inicio), foto grande y nombre.
+- "Total": PJ, G, A y ★ (promedio de todas las estrellas recibidas en todos los grupos
+  vinculados, ponderado por cantidad; "—" si no hay).
+- "Tus grupos vinculados": una fila por grupo: nombre del grupo, "como Juan", PJ, G, A, ★.
+  Orden por último uso en este celular, después alfabético. Tocar la fila abre el hub.
+  Sin vínculos: "Todavía no vinculaste tu jugador en ningún grupo. Entrá a un grupo y tocá
+  Vincular mi jugador."
+- Cada fila tiene "Desvincular" (link de texto, sin confirmación; requiere señal).
+- Al pie, botón "Salir". Sin señal: deshabilitado con "Necesita conexión".
+
+**Grupos públicos `/explorar`**
+- Barra con "‹ Volver" (al Inicio) y título "Grupos públicos".
+- Campo de búsqueda "Buscar por nombre" (ignora mayúsculas, acentos y espacios de más;
+  filtra mientras se escribe, con pausa de 300 ms).
+- Lista: nombre del grupo y "23 partidos". Orden: último partido terminado más reciente
+  primero. Hasta 50 resultados.
+- Vacío: "Todavía no hay grupos públicos." Búsqueda sin resultados: "No hay grupos públicos
+  con ese nombre."
+- Sin señal o error: "Necesitás conexión para ver los grupos públicos." y "Reintentar".
+
+**Grupo público `/publico/:idPublico`** (solo lectura)
+- Barra con "‹ Volver" (a `/explorar`) y el nombre del grupo.
+- Tarjeta "Último partido" (como US-08, sin tocar para abrir el Resumen) y "Tabla" con las
+  mismas columnas, orden y leyenda que US-08.
+- Texto al pie: "Para sumarte, pedile el link a alguien del grupo."
+- Nada de botones de acción (marcar, armar, jugadores, puntuar, compartir) ni el link/id
+  secreto del grupo.
+- Si el grupo dejó de ser público o el id no existe: "Este grupo no es público." y botón
+  "Ver grupos públicos".
+- Si este celular ya tiene ese grupo, igual se ve en solo lectura (no se cruza con lo local).
+
+### Flujo
+1. Inicio con señal → "Entrar con Google" → elige cuenta → la nube verifica el ID token,
+   crea la sesión y devuelve el perfil y los vínculos → se ve avatar y nombre.
+2. Los grupos vinculados se suman a `golappzo:grupos` y se descargan (0.3). En el Inicio no
+   se redirige tras entrar: se queda mostrando "Tus grupos".
+3. Hub → "Vincular mi jugador" → elige "Juan" → vuelve al hub con "Vinculado como Juan ·
+   Cambiar"; "Puntuar" ya entra como Juan.
+4. Al abrir la app con sesión y señal se refresca perfil y vínculos (y se suman grupos
+   nuevos). Si la nube dice que la sesión no vale (401), se borra `golappzo:sesion` y `golappzo:yo` y se ve
+   el botón de entrar.
+5. Hub → "Grupo público" prendido → el grupo aparece en `/explorar` → `/publico/:idPublico`.
+6. `/yo` → "Salir" → la nube borra la sesión y la cookie → se borra `golappzo:sesion` y `golappzo:yo` →
+   Inicio sin sesión. Los grupos de "Tus grupos" y sus datos locales quedan.
+
+### Datos
+- **Google**: solo `sub`, nombre y foto (URL). Nunca el email. Se actualizan nombre y foto en
+  cada entrada.
+- **D1** (migraciones nuevas `0003_cuentas.sql` y `0004_puntuaciones_anonimas.sql`, nunca
+  editar las aplicadas):
+  - `usuarios` (`id` = `sub` PK, `nombre`, `foto`, `creado_en`, `actualizado_en`).
+  - `sesiones` (`token_hash` PK, `usuario_id`, `creada_en`, `vence_en`). La cookie lleva el
+    token aleatorio, la base solo su hash.
+  - `vinculos` (`usuario_id`, `grupo_id`, `jugador_id`, `creado_en`); únicos (`usuario_id`,
+    `grupo_id`) y (`jugador_id`). El jugador tiene que ser del grupo y no invitado.
+  - `grupos` suma `publico` (0 por defecto), `id_publico` (22 base62, distinto del id
+    secreto; se genera la primera vez que se hace público y se conserva) y `nombre_busqueda`.
+  - `puntuaciones` se reemplaza por `puntuaciones_anonimas` (`id` PK, `partido_id`,
+    `a_jugador_id`, `estrellas`, `actualizado_en`), sin quién puntuó. Las existentes reciben
+    un `id` aleatorio y pierden el `de_jugador_id`.
+- **Puntuaciones anónimas**: el celular genera un `id` aleatorio por (partido, de, a) y lo
+  guarda en IndexedDB junto con su `deJugadorId` (solo local). Al subir manda `id`,
+  `partidoId`, `deJugadorId`, `aJugadorId`, `estrellas`, `actualizadoEn`; la nube usa
+  `deJugadorId` solo para validar (que jugó ese partido y que no es el mismo que `a`) y lo
+  descarta. Upsert por `id` (gana `actualizado_en` mayor); si el `id` ya existe con otro
+  partido o `a`, se descarta. Las reglas de US-11 siguen igual.
+- **Sesión**: cookie HttpOnly, Secure, SameSite=Lax, 30 días; "Salir" la borra en la nube
+  y en el celular.
+- **API nueva** (detalle técnico lo define `datos-sync` en `docs/arquitectura.md`):
+  entrar (recibe el ID token), salir, perfil con vínculos (`grupoId`, nombre del grupo,
+  `jugadorId`), vincular/desvincular jugador en un grupo (409 si el jugador ya está tomado),
+  prender/apagar "público" de un grupo, lista de públicos con búsqueda y detalle de un
+  público por `idPublico`. `GET /api/grupos/:grupoId` suma `publico`.
+- **Detalle público**: la nube calcula tabla y último partido con las mismas funciones puras
+  de US-08 (en `shared/`) y devuelve solo nombres y números: nunca el id del grupo ni ids de
+  partidos/eventos.
+- **Estadísticas de Mi perfil**: las calcula la nube con las funciones de US-08 y vienen en
+  el perfil (`GET /api/yo`: PJ, G, A y estrellas por grupo vinculado); el celular suma el
+  total. Se guarda la última respuesta en `golappzo:yo`, así sin señal se ve lo último.
+
+### Criterios de aceptación
+```gherkin
+Escenario: (1) la app sigue andando sin cuenta
+  Dado que nunca entré con Google
+  Cuando abro el link del grupo
+  Entonces puedo cargar jugadores, marcar goles, puntuar y ver estadísticas como siempre
+
+Escenario: (2) entrar con Google
+  Dado que estoy en el inicio con señal
+  Cuando toco "Entrar con Google" y elijo mi cuenta
+  Entonces veo mi nombre y mi foto arriba
+  Y la sesión queda abierta en ese celular hasta que toco "Salir"
+
+Escenario: (3) vincular mi cuenta con mi jugador
+  Dado que entré con Google y abro el grupo "Los del jueves"
+  Cuando toco "Vincular mi jugador" y elijo "Juan"
+  Entonces "Juan" queda vinculado a mi cuenta
+  Y el celular queda como "Soy Juan" para puntuar
+
+Escenario: (4) un jugador tiene una sola cuenta
+  Dado que "Juan" ya está vinculado a la cuenta de otra persona
+  Cuando intento vincular "Juan" a mi cuenta
+  Entonces veo "Juan ya está vinculado a otra cuenta" y no cambia nada
+
+Escenario: (5) ver todos mis grupos en otro celular
+  Dado que vinculé mi jugador en "Los del jueves" y en "Fútbol de la oficina"
+  Cuando entro con Google en un celular nuevo
+  Entonces los dos grupos aparecen en "Tus grupos"
+  Y en "Mi perfil" veo mis partidos, goles, asistencias y estrellas de cada grupo y el total
+
+Escenario: (6) el grupo es privado por defecto
+  Dado que creo un grupo nuevo
+  Entonces es privado: solo se entra con el link
+  Y no aparece en "Grupos públicos"
+
+Escenario: (7) hacer público el grupo
+  Dado que estoy en el grupo con señal
+  Cuando activo "Grupo público"
+  Entonces el grupo aparece en "Grupos públicos" con su tabla de goleadores
+  Y quien lo ve desde ahí solo puede mirar: no ve el link ni puede marcar goles
+
+Escenario: (8) las estrellas siguen siendo anónimas
+  Dado que entré con Google y vinculé mi jugador
+  Cuando puntúo a mis compañeros
+  Entonces la nube guarda las estrellas sin guardar quién las dio
+```
+
+Casos borde:
+9. Sin señal o sin client ID configurado, el Inicio no muestra el botón de Google y todo lo
+   demás anda igual.
+10. Sin sesión, el hub no muestra nada de cuentas ("Vincular mi jugador", "Vinculado como").
+11. Con sesión y vinculado, el hub muestra "Vinculado como Juan · Cambiar" y no la tarjeta.
+12. Los invitados no aparecen en "¿Cuál sos vos?".
+13. Elegir otro jugador en el mismo grupo reemplaza el vínculo anterior (nunca dos jugadores
+    de una cuenta en un grupo).
+14. "Desvincular" (en Vincular o en Mi perfil) libera al jugador: otra cuenta lo puede
+    vincular.
+15. Sin señal, vincular, desvincular, "Grupo público" y "Salir" se ven deshabilitados con
+    "Necesita conexión".
+16. Apagar "Grupo público" lo saca de `/explorar` y `/publico/:idPublico` muestra "Este
+    grupo no es público."
+17. Ninguna respuesta de la API pública contiene el id secreto del grupo; `idPublico` ≠
+    `grupoId`.
+18. Buscar "futbol" encuentra "Fútbol de los martes".
+19. La base no tiene columna con quién puntuó; cambiar una estrella sigue dejando una sola
+    puntuación (mismo `id`) y una puntuación a uno mismo o de alguien que no jugó se descarta.
+20. Después de la migración, las puntuaciones viejas siguen sumando en los promedios ★.
+21. "Salir" borra la cookie y `golappzo:sesion` y `golappzo:yo`, pero deja los grupos y datos locales.
+22. Con la sesión vencida (401), la app vuelve a mostrar "Entrar con Google" sin errores.
+23. La base no guarda el email de Google.
+
+### Fuera de alcance
+Que la cuenta dé permisos (moderar, echar gente, grupos con contraseña); borrar la cuenta
+desde la app; email o notificaciones; otros proveedores (Apple, etc.); unirse a un grupo
+público sin el link; vincular invitados; elegir qué datos se ven en público; reportar
+grupos públicos; impedir volver a puntuar si se borran los datos del celular (riesgo
+aceptado).

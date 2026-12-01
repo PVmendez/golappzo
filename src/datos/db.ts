@@ -1,6 +1,7 @@
 // Base local (IndexedDB vía Dexie). La UI lee y escribe solo acá; la nube se alimenta
 // desde la cola `pendientes` (ver sync.ts).
 import Dexie, { type EntityTable, type Table } from 'dexie'
+import { nuevoId } from '../../shared/ids'
 import type { EstrellasJugador, Evento, Grupo, Id, Jugador, Partido, PartidoJugador, Puntuacion } from '../../shared/tipos'
 
 /** Tipo de entidad que puede quedar pendiente de subir. Sumar acá las nuevas. */
@@ -55,6 +56,18 @@ export interface EstrellasGrupo {
   bajadoEn: number
 }
 
+/**
+ * US-12: lo que el último GET del grupo dijo de cuentas y visibilidad. Una fila por grupo.
+ * `vinculados` son jugadores con cuenta (sin decir de quién).
+ */
+export interface InfoGrupo {
+  grupoId: Id
+  publico: boolean
+  idPublico: string | null
+  vinculados: Id[]
+  actualizadoEn: number
+}
+
 export const SEPARADOR_CLAVE = '|'
 
 export function claveCompuesta(...partes: string[]): string {
@@ -73,6 +86,7 @@ export class BaseGolappzo extends Dexie {
   puntuaciones!: Table<Puntuacion, ClavePuntuacion>
   puntuacionesSubidas!: Table<PuntuacionSubida, ClavePuntuacion>
   estrellas!: EntityTable<EstrellasGrupo, 'grupoId'>
+  infoGrupos!: EntityTable<InfoGrupo, 'grupoId'>
 
   constructor() {
     super('golappzo')
@@ -92,6 +106,18 @@ export class BaseGolappzo extends Dexie {
       puntuacionesSubidas: '[partidoId+deJugadorId+aJugadorId], partidoId',
       estrellas: 'grupoId',
     })
+    // US-12: cada puntuación lleva un `id` aleatorio (se lo asigna acá a las que ya estaban) y
+    // `infoGrupos` guarda `publico`, `idPublico` y `vinculados` del GET.
+    this.version(4)
+      .stores({ infoGrupos: 'grupoId' })
+      .upgrade(async (tx) => {
+        await tx
+          .table<Partial<Puntuacion>>('puntuaciones')
+          .toCollection()
+          .modify((p) => {
+            if (!p.id) p.id = nuevoId()
+          })
+      })
   }
 }
 

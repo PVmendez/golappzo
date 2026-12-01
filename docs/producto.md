@@ -373,6 +373,65 @@ Escenario: intervalo configurado
 - Entonces suena la alerta de cambio de arquero
 
 
+### US-12: Entrar con Google (opcional) y grupos públicos
+
+Post-MVP (issue #19). Depende de US-08 y US-11.
+
+- Como jugador de un grupo
+- quiero entrar con mi cuenta de Google (si quiero) y vincularla con mi jugador
+- para ver todos mis grupos y mis estadísticas juntas desde cualquier celular
+- Y como organizador quiero elegir si mi grupo es público o privado.
+
+Definición: la cuenta es opcional y no da permisos (el link sigue siendo la llave); sirve para vincularte con tu jugador (uno por grupo) y ver tus stats juntas. Las estrellas son anónimas: nunca se guarda quién puntuó (pedido de Pablo, 2026-11-30). Público = aparece en "Grupos públicos" en solo lectura; privado (por defecto) = solo con el link 🔶. De Google se guarda solo el id, el nombre y la foto, nunca el email.
+
+Escenario: la app sigue andando sin cuenta
+
+- Dado que nunca entré con Google
+- Cuando abro el link del grupo
+- Entonces puedo cargar jugadores, marcar goles, puntuar y ver estadísticas como siempre
+
+Escenario: entrar con Google
+
+- Dado que estoy en el inicio con señal
+- Cuando toco "Entrar con Google" y elijo mi cuenta
+- Entonces veo mi nombre y mi foto arriba, y la sesión queda abierta en ese celular hasta que toco "Salir"
+
+Escenario: vincular mi cuenta con mi jugador
+
+- Dado que entré con Google y abro el grupo "Los del jueves"
+- Cuando toco "Vincular mi jugador" y elijo "Juan"
+- Entonces "Juan" queda vinculado a mi cuenta y el celular queda como "Soy Juan" para puntuar
+
+Escenario: un jugador tiene una sola cuenta
+
+- Dado que "Juan" ya está vinculado a la cuenta de otra persona
+- Cuando intento vincular "Juan" a mi cuenta
+- Entonces veo "Juan ya está vinculado a otra cuenta" y no cambia nada
+
+Escenario: ver todos mis grupos en otro celular
+
+- Dado que vinculé mi jugador en "Los del jueves" y en "Fútbol de la oficina"
+- Cuando entro con Google en un celular nuevo
+- Entonces los dos grupos aparecen en "Tus grupos", y en "Mi perfil" veo mis partidos, goles, asistencias y estrellas de cada grupo y el total
+
+Escenario: el grupo es privado por defecto
+
+- Dado que creo un grupo nuevo
+- Entonces es privado: solo se entra con el link, y no aparece en "Grupos públicos"
+
+Escenario: hacer público el grupo
+
+- Dado que estoy en el grupo con señal
+- Cuando activo "Grupo público"
+- Entonces el grupo aparece en "Grupos públicos" con su tabla de goleadores, y quien lo ve desde ahí solo puede mirar: no ve el link ni puede marcar goles
+
+Escenario: las estrellas siguen siendo anónimas
+
+- Dado que entré con Google y vinculé mi jugador
+- Cuando puntúo a mis compañeros
+- Entonces la nube guarda las estrellas sin guardar quién las dio
+
+
 ## 6. PRD: GolAPPzo MVP
 
 Modo usado al empezar: mejor suposición. Cada hueco está marcado como 🔶 Suposición (plausible, sin validar) o 🔵 Pregunta abierta (hay que averiguarlo). Las secciones 1 a 5 de este doc son el detalle de problema, usuarios, mapa e historias.

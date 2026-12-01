@@ -7,8 +7,10 @@
 //     LoteSync suma `puntuaciones?: Puntuacion[]` (opcional: los lotes sin la clave siguen valiendo).
 //     interface EstrellasJugador { jugadorId: Id; cantidad: number; suma: number }
 //     RespuestaGrupo suma `estrellas: EstrellasJugador[]` (agregados por jugador que recibió).
-// - D1: tabla `puntuaciones` (partido_id, de_jugador_id, a_jugador_id, estrellas, actualizado_en),
-//   PK (partido_id, de_jugador_id, a_jugador_id). Upsert: gana el actualizado_en mayor.
+// - D1: desde US-12 (#19) la tabla es `puntuaciones_anonimas` (id, partido_id, a_jugador_id,
+//   estrellas, actualizado_en), sin quién puntuó. Cada puntuación viaja con un `id` que el celular
+//   genera una vez por (partido, de, a). Upsert por id: gana el actualizado_en mayor.
+//   (Ver worker/puntuaciones-anonimas.test.ts para lo propio de US-12.)
 // - Una puntuación inválida (estrellas no entero de 1 a 5, de = a, de/a sin partido_jugadores en ese
 //   partido, partido en curso o de otro grupo, actualizado_en > terminado_en + 24 h) se descarta
 //   SIN cortar el resto del lote: el POST responde 200 y todo lo demás se escribe.
@@ -57,7 +59,16 @@ const equipos = (partidoId = PARTIDO_ID): PartidoJugador[] => [
   { partidoId, jugadorId: id('Nico'), equipo: 'B' },
 ]
 
+// US-12: el celular genera un id por (partido, de, a) y lo reutiliza al cambiar las estrellas.
+const idsPuntuacion = new Map<string, string>()
+const idPuntuacion = (partidoId: string, de: string, a: string) => {
+  const clave = `${partidoId}|${de}|${a}`
+  if (!idsPuntuacion.has(clave)) idsPuntuacion.set(clave, crypto.randomUUID())
+  return idsPuntuacion.get(clave)!
+}
+
 const puntuacion = (de: string, a: string, estrellas: number, extra: Partial<Puntuacion> = {}): Puntuacion => ({
+  id: idPuntuacion(extra.partidoId ?? PARTIDO_ID, id(de), id(a)),
   partidoId: PARTIDO_ID,
   deJugadorId: id(de),
   aJugadorId: id(a),
@@ -82,7 +93,8 @@ async function leerGrupo(grupoId = GRUPO_ID) {
   return { texto: await res.clone().text(), datos: (await res.json()) as Record<string, unknown> }
 }
 
-const filas = () => puntuacionesEnLaNube(nube, PARTIDO_ID).map((f) => [f.de_jugador_id, f.a_jugador_id, f.estrellas])
+// Desde US-12 la nube no guarda quién puntuó: solo a quién y cuántas estrellas.
+const filas = () => puntuacionesEnLaNube(nube, PARTIDO_ID).map((f) => [f.a_jugador_id, f.estrellas])
 
 beforeEach(async () => {
   nube = crearNube()
@@ -100,21 +112,6 @@ beforeEach(async () => {
   expect(res.status).toBe(200)
 })
 
-describe('migración 0002_puntuaciones', () => {
-  it('crea la tabla puntuaciones con una sola fila por (partido, de, a)', () => {
-    const columnas = nube.d1.sqlite
-      .prepare("SELECT name FROM pragma_table_info('puntuaciones') ORDER BY name")
-      .all()
-      .map((f) => (f as { name: string }).name)
-    expect(columnas).toEqual(expect.arrayContaining(['partido_id', 'de_jugador_id', 'a_jugador_id', 'estrellas', 'actualizado_en']))
-    const insertar = nube.d1.sqlite.prepare(
-      'INSERT INTO puntuaciones (partido_id, de_jugador_id, a_jugador_id, estrellas, actualizado_en) VALUES (?, ?, ?, ?, ?)',
-    )
-    insertar.run(PARTIDO_ID, id('Juan'), id('Pedro'), 4, TERMINO + HORA)
-    expect(() => insertar.run(PARTIDO_ID, id('Juan'), id('Pedro'), 3, TERMINO + 2 * HORA)).toThrow()
-  })
-})
-
 describe('API: POST /sync con puntuaciones (US-11)', () => {
   it('Juan puntúa desde su celular: la nube guarda 4 estrellas de Juan a Pedro', async () => {
     // Dado que el partido terminó hace 1 hora
@@ -123,7 +120,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     // Entonces queda guardada
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, PARTIDO_ID)).toEqual([
-      { de_jugador_id: id('Juan'), a_jugador_id: id('Pedro'), estrellas: 4, actualizado_en: TERMINO + HORA },
+      { id: idPuntuacion(PARTIDO_ID, id('Juan'), id('Pedro')), a_jugador_id: id('Pedro'), estrellas: 4, actualizado_en: TERMINO + HORA },
     ])
   })
 
@@ -139,7 +136,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     // Entonces queda en 3 y hay una sola puntuación de Juan a Pedro
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, PARTIDO_ID)).toEqual([
-      { de_jugador_id: id('Juan'), a_jugador_id: id('Pedro'), estrellas: 3, actualizado_en: TERMINO + 2 * HORA },
+      { id: idPuntuacion(PARTIDO_ID, id('Juan'), id('Pedro')), a_jugador_id: id('Pedro'), estrellas: 3, actualizado_en: TERMINO + 2 * HORA },
     ])
   })
 
@@ -147,7 +144,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     await subirLote(nube, GRUPO_ID, lote({ puntuaciones: [puntuacion('Juan', 'Pedro', 3, { actualizadoEn: TERMINO + 2 * HORA })] }))
     const res = await subirLote(nube, GRUPO_ID, lote({ puntuaciones: [puntuacion('Juan', 'Pedro', 5)] }))
     expect(res.status).toBe(200)
-    expect(filas()).toEqual([[id('Juan'), id('Pedro'), 3]])
+    expect(filas()).toEqual([[id('Pedro'), 3]])
   })
 
   it('mandar el mismo lote dos veces no duplica (idempotente)', async () => {
@@ -210,7 +207,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     )
     // Entonces la inválida no se guarda, pero el resto sí
     expect(res.status).toBe(200)
-    expect(filas()).toEqual([[id('Nico'), id('Tincho'), 4]])
+    expect(filas()).toEqual([[id('Tincho'), 4]])
     expect(eventosEnLaNube(nube, EN_CURSO_ID)).toHaveLength(1)
   })
 
@@ -221,7 +218,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
       lote({ puntuaciones: [puntuacion('Fede', 'Pedro', 4), puntuacion('Juan', 'Fede', 4), puntuacion('Juan', 'Pedro', 4)] }),
     )
     expect(res.status).toBe(200)
-    expect(filas()).toEqual([[id('Juan'), id('Pedro'), 4]])
+    expect(filas()).toEqual([[id('Pedro'), 4]])
   })
 
   it('descarta puntuaciones de un partido que todavía está en curso', async () => {
@@ -248,13 +245,13 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     )
     // Entonces la de 25 h no se guarda; la de 24 h justas sí
     expect(res.status).toBe(200)
-    expect(filas()).toEqual([[id('Nico'), id('Tincho'), 2]])
+    expect(filas()).toEqual([[id('Tincho'), 2]])
   })
 
   it('un cambio después de las 24 h no pisa la puntuación que ya estaba', async () => {
     await subirLote(nube, GRUPO_ID, lote({ puntuaciones: [puntuacion('Juan', 'Pedro', 4)] }))
     await subirLote(nube, GRUPO_ID, lote({ puntuaciones: [puntuacion('Juan', 'Pedro', 1, { actualizadoEn: TERMINO + 30 * HORA })] }))
-    expect(filas()).toEqual([[id('Juan'), id('Pedro'), 4]])
+    expect(filas()).toEqual([[id('Pedro'), 4]])
   })
 
   it('descarta puntuaciones de un partido de otro grupo', async () => {
@@ -285,7 +282,7 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
       nube,
       GRUPO_ID,
       lote({
-        puntuaciones: [{ partidoId: OTRO_PARTIDO_ID, deJugadorId: otro(1).id, aJugadorId: otro(2).id, estrellas: 5, actualizadoEn: TERMINO + HORA }],
+        puntuaciones: [{ id: crypto.randomUUID(), partidoId: OTRO_PARTIDO_ID, deJugadorId: otro(1).id, aJugadorId: otro(2).id, estrellas: 5, actualizadoEn: TERMINO + HORA }],
       }),
     )
     // Entonces no se guarda

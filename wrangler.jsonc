@@ -17,5 +17,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  // US-12: client ID de OAuth web de Google (es público, no es secreto). Vacío = login apagado.
+  "vars": { "GOOGLE_CLIENT_ID": "82033987747-erbn0nnjv3m2h49r1u9pm2om6hm7scn2.apps.googleusercontent.com" },
   "observability": { "enabled": true }
 }

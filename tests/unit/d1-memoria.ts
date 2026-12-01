@@ -125,12 +125,31 @@ class Sentencia implements SentenciaD1Memoria {
   }
 }
 
-export function crearD1EnMemoria(): D1Memoria {
-  const sqlite = new DatabaseSync(':memory:')
-  sqlite.exec('PRAGMA foreign_keys = ON;')
-  const migraciones = readdirSync(DIR_MIGRACIONES)
+function archivosDeMigracion(): string[] {
+  return readdirSync(DIR_MIGRACIONES)
     .filter((f) => f.endsWith('.sql'))
     .sort()
+}
+
+/**
+ * SQL de las migraciones cuyo nombre de archivo es >= `desde` (p. ej. '0004'), en orden. Sirve
+ * para probar una migración sobre datos viejos: crear el D1 con `antesDe` y aplicar estas.
+ */
+export function migracionesDesde(desde: string): string[] {
+  return archivosDeMigracion()
+    .filter((f) => f >= desde)
+    .map((f) => readFileSync(join(DIR_MIGRACIONES, f), 'utf8'))
+}
+
+export interface OpcionesD1Memoria {
+  /** Aplica solo las migraciones cuyo nombre de archivo es < este prefijo (p. ej. '0004'). */
+  antesDe?: string
+}
+
+export function crearD1EnMemoria(opciones: OpcionesD1Memoria = {}): D1Memoria {
+  const sqlite = new DatabaseSync(':memory:')
+  sqlite.exec('PRAGMA foreign_keys = ON;')
+  const migraciones = archivosDeMigracion().filter((f) => opciones.antesDe === undefined || f < opciones.antesDe)
   for (const archivo of migraciones) {
     sqlite.exec(readFileSync(join(DIR_MIGRACIONES, archivo), 'utf8'))
   }

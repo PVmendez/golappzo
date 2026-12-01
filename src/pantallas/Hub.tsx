@@ -12,6 +12,8 @@ import { compartirLink, datosCompartirGrupo, type ResultadoCompartir } from '../
 import { textoAvisoPuntuar } from '../logica/resumen'
 import { useGrupoCargado } from './CargaGrupo'
 import { Logo } from '../componentes/Logo'
+import { AjustesGrupo } from '../componentes/AjustesGrupo'
+import { VinculoHub } from '../componentes/VinculoHub'
 
 /** Hub del grupo `/g/:grupoId` (US-01). Es el link que se comparte. */
 export function Hub() {
@@ -54,6 +56,7 @@ export function Hub() {
         </div>
         {enCurso && <AvisoPartidoEnCurso partido={enCurso} />}
         <AvisoPuntuar grupoId={grupo.id} />
+        <VinculoHub grupoId={grupo.id} />
         <nav aria-label="Acciones del grupo" className="flex flex-col gap-4">
           {enCurso ? (
             <Link to={`partido/${enCurso.id}`} className={botonPrincipal}>
@@ -82,6 +85,7 @@ export function Hub() {
             </p>
           )}
         </div>
+        <AjustesGrupo grupoId={grupo.id} />
         <footer className="mt-auto flex justify-center pt-4">
           <Link
             to="/?nuevo"

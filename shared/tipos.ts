@@ -1,5 +1,6 @@
 // Tipos compartidos entre la PWA (src/) y el Worker (worker/).
-// Reflejan migrations/0001_inicial.sql y 0002_puntuaciones.sql. Si cambias uno, cambia el otro.
+// Reflejan migrations/ (0001 a 0004). Si cambias uno, cambia el otro.
+import type { FilaEstadisticas } from './estadisticas'
 
 export type Id = string
 export type Equipo = 'A' | 'B'
@@ -49,10 +50,13 @@ export interface Evento {
 
 /**
  * Puntuación de 1 a 5 estrellas que un jugador le da a otro del mismo partido (US-11).
- * Clave: (partidoId, deJugadorId, aJugadorId). Gana la de `actualizadoEn` mayor. Solo viaja
- * de subida: la API nunca devuelve quién puntuó a quién.
+ * En el celular la clave es (partidoId, deJugadorId, aJugadorId); `id` (US-12) es aleatorio,
+ * se genera una vez por esa clave y se reutiliza al cambiar las estrellas. Gana la de
+ * `actualizadoEn` mayor. Solo viaja de subida: la nube usa `deJugadorId` para validar y no lo
+ * guarda (tabla `puntuaciones_anonimas`); la API nunca devuelve quién puntuó a quién.
  */
 export interface Puntuacion {
+  id: Id
   partidoId: Id
   deJugadorId: Id
   aJugadorId: Id
@@ -85,4 +89,82 @@ export interface LoteSync {
 export interface RespuestaGrupo extends Omit<LoteSync, 'grupo' | 'puntuaciones'> {
   grupo: Grupo
   estrellas: EstrellasJugador[]
+  /** US-12. Opcionales para tolerar un Worker anterior (el actual siempre los manda). */
+  publico?: boolean
+  /** Id de la vista pública (22 base62); null si nunca fue público. */
+  idPublico?: string | null
+  /** Jugadores del grupo vinculados a alguna cuenta, sin decir a cuál. */
+  vinculados?: Id[]
+}
+
+// ---- US-12 (#19): cuentas de Google y grupos públicos ----
+
+/** Cuenta de Google: `id` es el `sub`. Nunca el email. */
+export interface Usuario {
+  id: Id
+  nombre: string
+  foto: string | null
+}
+
+/** GET /api/sesion. `googleClientId` null = login apagado (no mostrar el botón). */
+export interface RespuestaSesion {
+  usuario: Usuario | null
+  googleClientId: string | null
+}
+
+/** Un grupo donde la cuenta vinculó su jugador, con sus números (como US-08). */
+export interface GrupoDeUsuario {
+  grupoId: Id
+  nombre: string
+  publico: boolean
+  jugadorId: Id
+  jugadorNombre: string
+  pj: number
+  goles: number
+  asistencias: number
+  estrellas: { cantidad: number; suma: number }
+}
+
+/** GET /api/yo. */
+export interface RespuestaYo {
+  usuario: Usuario
+  grupos: GrupoDeUsuario[]
+}
+
+/** PUT /api/grupos/:grupoId/visibilidad. */
+export interface RespuestaVisibilidad {
+  publico: boolean
+  /** null solo si el grupo nunca fue público. */
+  idPublico: string | null
+}
+
+/** Elemento de GET /api/publicos. Sin ningún id interno. */
+export interface GrupoPublico {
+  idPublico: string
+  nombre: string
+  /** Jugadores del grupo (incluye invitados). */
+  jugadores: number
+  /** Partidos terminados. */
+  partidos: number
+  /** terminadoEn del último partido terminado; null si no hay. */
+  ultimoPartidoEn: number | null
+}
+
+/** Fila de la tabla pública: la de US-08 sin `jugadorId`. */
+export type FilaEstadisticasPublica = Omit<FilaEstadisticas, 'jugadorId'>
+
+export interface UltimoPartidoPublico {
+  empezadoEn: number
+  terminadoEn: number
+  marcador: { A: number; B: number }
+  /** Goleadores (goles > 0), de más a menos goles y después por nombre. */
+  goles: { nombre: string; goles: number }[]
+}
+
+/** GET /api/publicos/:idPublico. */
+export interface RespuestaGrupoPublico {
+  idPublico: string
+  nombre: string
+  estadisticas: FilaEstadisticasPublica[]
+  ultimoPartido: UltimoPartidoPublico | null
 }
