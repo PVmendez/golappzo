@@ -40,6 +40,10 @@ export interface NumerosJugador {
   goles: number
   asistencias: number
   estrellas: EstrellasRecibidas
+  /** Ausentes con una respuesta guardada antes de que existieran: cuentan como 0. */
+  victorias?: number
+  empates?: number
+  derrotas?: number
 }
 
 /** Suma de todos los grupos vinculados; las estrellas se ponderan por cantidad. */
@@ -49,9 +53,12 @@ export function totalPerfil(grupos: readonly NumerosJugador[]): NumerosJugador {
       pj: t.pj + g.pj,
       goles: t.goles + g.goles,
       asistencias: t.asistencias + g.asistencias,
+      victorias: (t.victorias ?? 0) + (g.victorias ?? 0),
+      empates: (t.empates ?? 0) + (g.empates ?? 0),
+      derrotas: (t.derrotas ?? 0) + (g.derrotas ?? 0),
       estrellas: { cantidad: t.estrellas.cantidad + g.estrellas.cantidad, suma: t.estrellas.suma + g.estrellas.suma },
     }),
-    { pj: 0, goles: 0, asistencias: 0, estrellas: { cantidad: 0, suma: 0 } },
+    { pj: 0, goles: 0, asistencias: 0, victorias: 0, empates: 0, derrotas: 0, estrellas: { cantidad: 0, suma: 0 } },
   )
 }
 

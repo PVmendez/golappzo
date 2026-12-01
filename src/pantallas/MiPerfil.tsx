@@ -15,6 +15,7 @@ import {
   totalPerfil,
   type NumerosJugador,
 } from '../logica/cuenta'
+import { textoPorcentaje, tramosResultados } from '../logica/estadisticas'
 
 /** Mi perfil `/yo` (US-12): totales y una fila por grupo vinculado. Sin sesión vuelve al Inicio. */
 export function MiPerfil() {
@@ -135,17 +136,47 @@ function Numeros({ numeros, grande = false }: { numeros: NumerosJugador; grande?
     ['★', 'Promedio de estrellas', textoPromedioEstrellas(numeros.estrellas)],
   ]
   return (
-    <dl className="grid grid-cols-4 gap-2">
-      {columnas.map(([sigla, nombre, valor]) => (
-        <div key={sigla} className="flex flex-col items-center">
-          <dt className="text-sm font-bold tracking-wide text-niebla uppercase">
-            <abbr title={nombre} className="no-underline">
-              {sigla}
-            </abbr>
-          </dt>
-          <dd className={`titular tabular-nums ${grande ? 'text-[clamp(2.5rem,12vw,3.5rem)]' : 'text-[1.75rem]'}`}>{valor}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-2">
+      <dl className="grid grid-cols-4 gap-2">
+        {columnas.map(([sigla, nombre, valor]) => (
+          <div key={sigla} className="flex flex-col items-center">
+            <dt className="text-sm font-bold tracking-wide text-niebla uppercase">
+              <abbr title={nombre} className="no-underline">
+                {sigla}
+              </abbr>
+            </dt>
+            <dd className={`titular tabular-nums ${grande ? 'text-[clamp(2.5rem,12vw,3.5rem)]' : 'text-[1.75rem]'}`}>{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      <Resultados numeros={numeros} grande={grande} />
+    </div>
+  )
+}
+
+/** Ganados, empatados y perdidos con su barra y el % de victorias. Sin partidos no se muestra. */
+function Resultados({ numeros, grande }: { numeros: NumerosJugador; grande: boolean }) {
+  const r = { victorias: numeros.victorias ?? 0, empates: numeros.empates ?? 0, derrotas: numeros.derrotas ?? 0 }
+  const total = r.victorias + r.empates + r.derrotas
+  if (total === 0) return null
+  const t = tramosResultados({ ...r, nombre: '', pj: total, porcentajeVictorias: 0 })
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div aria-hidden="true" className={`flex gap-px overflow-hidden ${grande ? 'h-2.5' : 'h-1.5'}`}>
+        {t.v > 0 && <span className="bg-equipo-a" style={{ width: `${t.v}%` }} />}
+        {t.e > 0 && <span className="bg-niebla/60" style={{ width: `${t.e}%` }} />}
+        {t.d > 0 && <span className="bg-vivo" style={{ width: `${t.d}%` }} />}
+      </div>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-lg font-semibold tabular-nums">
+        <span>
+          <span className="text-equipo-a">{r.victorias} V</span>
+          <span className="text-niebla"> · </span>
+          <span>{r.empates} E</span>
+          <span className="text-niebla"> · </span>
+          <span className="text-vivo">{r.derrotas} D</span>
+        </span>
+        <span className={grande ? 'titular text-[1.75rem]' : ''}>{textoPorcentaje((r.victorias / total) * 100)}% ganados</span>
+      </p>
+    </div>
   )
 }

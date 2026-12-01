@@ -758,6 +758,12 @@ reglas distintas; comentarios; MVP del partido; usar las estrellas para armar eq
   - Orden: goles desc; empate → asistencias desc → Prom. desc → nombre.
   - Prom. con un decimal ("0,8"); ★ con un decimal o "—" si no tiene puntuaciones.
   - Entra en 360 px de ancho sin scroll horizontal (nombre se corta con "…").
+- **"Ganados y perdidos"** (agregado 2026-12-01, pedido de Pablo): zócalo "Más ganador" con
+  el % enorme, el nombre y "4 ganados de 6"; debajo, tabla con "Jugador", "V", "E", "D", "%"
+  y una barra verde / gris / roja por fila con la proporción de resultados. Leyenda: "V:
+  ganados · E: empatados · D: perdidos · %: partidos ganados sobre jugados".
+  - Mismos jugadores que la "Tabla". Orden: V desc → % desc → D asc → nombre.
+  - % redondeado sin decimales ("67%"). El zócalo no aparece si nadie ganó un partido.
 - **"Historial"**: partidos terminados, el más reciente primero: "mar 1/12 · 7 – 5"; tocar
   abre el Resumen.
 - Vacío: "Todavía no hay partidos terminados." con botón "Armar partido".
@@ -767,6 +773,8 @@ reglas distintas; comentarios; MVP del partido; usar las estrellas para armar eq
 - PJ = partidos terminados donde el jugador está en `PartidoJugador`.
 - G / A = eventos `gol` / `asistencia` vivos (su gol no fue deshecho) del jugador.
 - Prom. = G / PJ.
+- V / E / D = resultado de cada partido terminado (marcador con goles vivos) visto desde el
+  equipo del jugador en ese partido (`PartidoJugador.equipo`). V + E + D = PJ. % = V / PJ.
 - ★ = suma / cantidad de todas las puntuaciones recibidas (agregado del GET, más las del
   propio celular aún no subidas).
 
@@ -797,10 +805,20 @@ Escenario: nombres repetidos no se mezclan
 Escenario: resumen del último partido e historial
   Dado que hay partidos terminados
   Entonces veo la tarjeta "Último partido" y el "Historial" del más reciente al más viejo
+
+Escenario: ganados, empatados y perdidos
+  Dado que el grupo tiene partidos terminados
+  Cuando abro "Estadísticas"
+  Entonces en "Ganados y perdidos" veo para cada jugador sus partidos ganados, empatados y
+  perdidos y su porcentaje de victorias
+
+Escenario: un gol deshecho cambia el resultado
+  Dado un partido que terminó 1–1 porque se deshizo el segundo gol de Juan
+  Entonces cuenta como empate para los dos equipos
 ```
 
 ### Fuera de alcance
-Ganados/perdidos/empatados, rachas, ranking por temporada y compartir como imagen (R2);
+Rachas, ranking por temporada y compartir como imagen (R2);
 filtros por fecha.
 
 ---

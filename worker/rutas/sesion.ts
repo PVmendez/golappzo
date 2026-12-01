@@ -116,7 +116,7 @@ interface FilaVinculo {
   jugador_nombre: string
 }
 
-/** GET /api/yo: el usuario y, por cada grupo vinculado, sus PJ, G, A (US-08) y estrellas. */
+/** GET /api/yo: el usuario y, por cada grupo vinculado, sus PJ, G, A (US-08), V / E / D y estrellas. */
 export async function obtenerYo(env: EnvSesion, request: Request): Promise<Response> {
   const db = env.DB
   const usuario = await usuarioDeSesion(db, request)
@@ -137,7 +137,14 @@ export async function obtenerYo(env: EnvSesion, request: Request): Promise<Respo
   const jugadores = JSON.stringify(vinculos.map((v) => v.jugador_id))
   const [partidos, partidoJugadores, eventos, estrellas] = await db.batch([
     db.prepare('SELECT * FROM partidos WHERE grupo_id IN (SELECT value FROM json_each(?1)) AND terminado_en IS NOT NULL').bind(grupos),
-    db.prepare('SELECT partido_id, jugador_id, equipo FROM partido_jugadores WHERE jugador_id IN (SELECT value FROM json_each(?1))').bind(jugadores),
+    // Todos los armados de los partidos terminados (no solo los del jugador): el resultado de
+    // cada partido (V / E / D) sale del marcador, que necesita el equipo de cada goleador.
+    db
+      .prepare(
+        `SELECT pj.partido_id, pj.jugador_id, pj.equipo FROM partido_jugadores pj JOIN partidos p ON p.id = pj.partido_id
+         WHERE p.grupo_id IN (SELECT value FROM json_each(?1)) AND p.terminado_en IS NOT NULL`,
+      )
+      .bind(grupos),
     db
       .prepare(
         `SELECT e.* FROM eventos e JOIN partidos p ON p.id = e.partido_id
@@ -180,6 +187,9 @@ export async function obtenerYo(env: EnvSesion, request: Request): Promise<Respo
         pj: fila?.pj ?? 0,
         goles: fila?.goles ?? 0,
         asistencias: fila?.asistencias ?? 0,
+        victorias: fila?.victorias ?? 0,
+        empates: fila?.empates ?? 0,
+        derrotas: fila?.derrotas ?? 0,
         estrellas: { cantidad: e?.cantidad ?? 0, suma: e?.suma ?? 0 },
       }
     }),

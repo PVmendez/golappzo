@@ -137,12 +137,12 @@ describe('calcularEstadisticas (US-08)', () => {
 
     // Entonces cada jugador tiene PJ, G, A, promedio y estrellas, ordenados por goles
     expect(filas).toEqual([
-      { jugadorId: 'juan', nombre: 'Juan', invitado: false, pj: 4, goles: 4, asistencias: 1, promedio: 1, estrellas: 4.5 },
-      { jugadorId: 'pedro', nombre: 'Pedro', invitado: false, pj: 4, goles: 3, asistencias: 0, promedio: 0.75, estrellas: 10 / 3 },
-      { jugadorId: 'tincho', nombre: 'Tincho', invitado: false, pj: 3, goles: 1, asistencias: 1, promedio: 1 / 3, estrellas: null },
-      { jugadorId: 'rulo', nombre: 'Rulo', invitado: true, pj: 2, goles: 1, asistencias: 0, promedio: 0.5, estrellas: null },
-      { jugadorId: 'lucho', nombre: 'Lucho', invitado: false, pj: 1, goles: 0, asistencias: 1, promedio: 0, estrellas: 4 },
-      { jugadorId: 'nico', nombre: 'Nico', invitado: false, pj: 4, goles: 0, asistencias: 1, promedio: 0, estrellas: null },
+      { jugadorId: 'juan', nombre: 'Juan', invitado: false, pj: 4, goles: 4, asistencias: 1, promedio: 1, estrellas: 4.5, victorias: 2, empates: 2, derrotas: 0, porcentajeVictorias: 50 },
+      { jugadorId: 'pedro', nombre: 'Pedro', invitado: false, pj: 4, goles: 3, asistencias: 0, promedio: 0.75, estrellas: 10 / 3, victorias: 0, empates: 2, derrotas: 2, porcentajeVictorias: 0 },
+      { jugadorId: 'tincho', nombre: 'Tincho', invitado: false, pj: 3, goles: 1, asistencias: 1, promedio: 1 / 3, estrellas: null, victorias: 2, empates: 1, derrotas: 0, porcentajeVictorias: (2 / 3) * 100 },
+      { jugadorId: 'rulo', nombre: 'Rulo', invitado: true, pj: 2, goles: 1, asistencias: 0, promedio: 0.5, estrellas: null, victorias: 0, empates: 2, derrotas: 0, porcentajeVictorias: 0 },
+      { jugadorId: 'lucho', nombre: 'Lucho', invitado: false, pj: 1, goles: 0, asistencias: 1, promedio: 0, estrellas: 4, victorias: 1, empates: 0, derrotas: 0, porcentajeVictorias: 100 },
+      { jugadorId: 'nico', nombre: 'Nico', invitado: false, pj: 4, goles: 0, asistencias: 1, promedio: 0, estrellas: null, victorias: 0, empates: 2, derrotas: 2, porcentajeVictorias: 0 },
     ])
   })
 
@@ -411,5 +411,36 @@ describe('calcularEstadisticas (US-08)', () => {
     calcularEstadisticas(partidos, pjs, eventos, jugadores, estrellas)
     expect({ partidos, pjs, eventos, jugadores }).toEqual(copias)
     expect(estrellas).toEqual({ juan: { cantidad: 2, suma: 9 } })
+  })
+})
+
+describe('calcularEstadisticas: ganados, empatados y perdidos', () => {
+  it('cuenta el resultado desde el equipo del jugador en cada partido', () => {
+    const { partidos, pjs, eventos } = cuatroFechas()
+    const filas = calcularEstadisticas(partidos, pjs, eventos, jugadores)
+    // P1 2–1 y P4 3–1 los gana A; P2 1–1 (con un gol deshecho) y P3 0–0 son empates
+    expect(fila(filas, 'juan')).toMatchObject({ victorias: 2, empates: 2, derrotas: 0, porcentajeVictorias: 50 })
+    expect(fila(filas, 'pedro')).toMatchObject({ victorias: 0, empates: 2, derrotas: 2, porcentajeVictorias: 0 })
+    expect(fila(filas, 'lucho')).toMatchObject({ victorias: 1, empates: 0, derrotas: 0, porcentajeVictorias: 100 })
+    for (const f of filas) expect(f.victorias + f.empates + f.derrotas).toBe(f.pj)
+  })
+
+  it('el partido en curso no cuenta y un gol de alguien fuera del partido no cambia el resultado', () => {
+    reloj = 0
+    const terminado = partido('t', 0)
+    const enCurso = partido('c', 1, false)
+    const pjs = [...armado('t', { juan: 'A', pedro: 'B' }), ...armado('c', { juan: 'A', pedro: 'B' })]
+    const eventos = [...gol('t', 'pedro').eventos, ...gol('t', 'fede').eventos, ...gol('c', 'juan').eventos]
+    const filas = calcularEstadisticas([terminado, enCurso], pjs, eventos, jugadores)
+    expect(fila(filas, 'pedro')).toMatchObject({ pj: 1, victorias: 1, empates: 0, derrotas: 0 })
+    expect(fila(filas, 'juan')).toMatchObject({ pj: 1, victorias: 0, empates: 0, derrotas: 1 })
+  })
+
+  it('un armado repetido cuenta una sola vez', () => {
+    reloj = 0
+    const p = partido('p', 0)
+    const pjs = [...armado('p', { juan: 'A', pedro: 'B' }), ...armado('p', { juan: 'A' })]
+    const filas = calcularEstadisticas([p], pjs, gol('p', 'juan').eventos, jugadores)
+    expect(fila(filas, 'juan')).toMatchObject({ pj: 1, victorias: 1, empates: 0, derrotas: 0, porcentajeVictorias: 100 })
   })
 })

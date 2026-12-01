@@ -59,3 +59,55 @@ export function largoBarra(goles: number, maximo: number): number {
   if (!(maximo > 0) || goles <= 0) return 0
   return Math.min(100, (goles / maximo) * 100)
 }
+
+// ---- Ganados y perdidos (V / E / D y % de victorias) ----
+
+export const LEYENDA_RESULTADOS = 'V: ganados · E: empatados · D: perdidos · %: partidos ganados sobre jugados'
+
+interface ConResultados {
+  jugadorId?: string
+  nombre: string
+  pj: number
+  victorias: number
+  empates: number
+  derrotas: number
+  porcentajeVictorias: number
+}
+
+/** % de victorias redondeado, sin el signo: 66,67 → "67". */
+export function textoPorcentaje(porcentaje: number): string {
+  return String(Math.round(porcentaje))
+}
+
+/**
+ * Orden de "Ganados y perdidos": más victorias primero; empate → mejor % → menos derrotas →
+ * nombre → id. Ganar más partidos pesa más que un 100 % en un solo partido.
+ */
+export function ordenarPorResultados<F extends ConResultados>(filas: readonly F[]): F[] {
+  return [...filas].sort(
+    (a, b) =>
+      b.victorias - a.victorias ||
+      b.porcentajeVictorias - a.porcentajeVictorias ||
+      a.derrotas - b.derrotas ||
+      a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }) ||
+      ((a.jugadorId ?? '') < (b.jugadorId ?? '') ? -1 : (a.jugadorId ?? '') > (b.jugadorId ?? '') ? 1 : 0),
+  )
+}
+
+/** "Más ganador" del bloque destacado: el primero de la tabla si ganó al menos un partido. */
+export function masGanador<F extends ConResultados>(ordenadas: readonly F[]): F | null {
+  const primero = ordenadas[0]
+  return primero && primero.victorias > 0 ? primero : null
+}
+
+/** "5 ganados de 7" / "1 ganado de 1". */
+export function textoGanadosDe(victorias: number, pj: number): string {
+  return `${victorias} ${victorias === 1 ? 'ganado' : 'ganados'} de ${pj}`
+}
+
+/** Anchos (0–100 %) de los tramos verde / gris / rojo de la barra de una fila. */
+export function tramosResultados({ victorias, empates, derrotas }: ConResultados): { v: number; e: number; d: number } {
+  const total = victorias + empates + derrotas
+  if (total <= 0) return { v: 0, e: 0, d: 0 }
+  return { v: (victorias / total) * 100, e: (empates / total) * 100, d: (derrotas / total) * 100 }
+}
