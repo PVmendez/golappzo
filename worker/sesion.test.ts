@@ -314,6 +314,9 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
       pj: 2,
       goles: 2,
       asistencias: 1,
+      victorias: 2,
+      empates: 0,
+      derrotas: 0,
       estrellas: { cantidad: 2, suma: 9 },
     })
     // Tincho en la oficina: 2 PJ, 1 gol, 1 asistencia, sin estrellas
@@ -324,6 +327,9 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
       pj: 2,
       goles: 1,
       asistencias: 1,
+      victorias: 2,
+      empates: 0,
+      derrotas: 0,
       estrellas: { cantidad: 0, suma: 0 },
     })
 
@@ -331,7 +337,14 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
     const fila = calcularEstadisticas(jueves.partidos, jueves.partidoJugadores, jueves.eventos, jueves.jugadores).find(
       (f) => f.jugadorId === jueves.id('Juan'),
     )!
-    expect(porGrupo[jueves.grupo.id]).toMatchObject({ pj: fila.pj, goles: fila.goles, asistencias: fila.asistencias })
+    expect(porGrupo[jueves.grupo.id]).toMatchObject({
+      pj: fila.pj,
+      goles: fila.goles,
+      asistencias: fila.asistencias,
+      victorias: fila.victorias,
+      empates: fila.empates,
+      derrotas: fila.derrotas,
+    })
   })
 
   it('un jugador vinculado que todavía no jugó tiene todo en cero', async () => {

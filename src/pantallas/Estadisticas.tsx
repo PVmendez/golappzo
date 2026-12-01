@@ -3,6 +3,7 @@ import type { FilaEstadisticas } from '../../shared/estadisticas'
 import { useEstadisticas, useHistorialPartidos, type ResumenPartidoTerminado } from '../datos/hooks'
 import { BarraSuperior } from '../componentes/BarraSuperior'
 import { MarcadorTarjeta, TablaGoleadores } from '../componentes/TablaGoleadores'
+import { TablaResultados } from '../componentes/TablaResultados'
 import { botonPrincipal, tituloPantalla, tituloSeccion } from '../componentes/estilos'
 import {
   TEXTO_SIN_PARTIDOS,
@@ -16,7 +17,7 @@ import { useGrupoCargado } from './CargaGrupo'
 
 /**
  * Estadísticas del grupo `/g/:grupoId/estadisticas` (US-08): tarjeta del último partido,
- * tabla de goleadores y el historial de partidos terminados.
+ * tabla de goleadores, ganados y perdidos (V / E / D y %) y el historial de partidos terminados.
  */
 export function Estadisticas() {
   const grupo = useGrupoCargado()
@@ -47,6 +48,9 @@ export function Estadisticas() {
             </Seccion>
             <Seccion id="estadisticas-tabla" titulo="Tabla">
               <TablaGoleadores filas={filas} />
+            </Seccion>
+            <Seccion id="estadisticas-resultados" titulo="Ganados y perdidos">
+              <TablaResultados filas={filas} />
             </Seccion>
             <Seccion id="estadisticas-historial" titulo="Historial">
               <ul className="flex flex-col gap-1.5">

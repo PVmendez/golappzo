@@ -130,6 +130,10 @@ export interface GrupoDeUsuario {
   goles: number
   asistencias: number
   estrellas: { cantidad: number; suma: number }
+  /** Partidos ganados, empatados y perdidos. Opcionales para tolerar un Worker o un caché anterior. */
+  victorias?: number
+  empates?: number
+  derrotas?: number
 }
 
 /** GET /api/yo. */

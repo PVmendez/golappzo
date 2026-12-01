@@ -523,3 +523,78 @@ describe('Estadísticas con datos de otro celular (US-08, spec 0.3)', () => {
     expect(normalizar(within(seccion('Último partido')).getByRole('link').textContent)).toContain('3 – 1')
   })
 })
+
+// ---------------------------------------------------------------------------------------
+// Ganados y perdidos: V / E / D y % de victorias por jugador.
+// - region "Ganados y perdidos" con un <table> de columnheaders "Jugador", "V", "E", "D", "%".
+// - Resultado de cada partido terminado visto desde el equipo del jugador en ese partido.
+// - Orden: V desc → % desc → D asc → nombre. % redondeado y sin decimales ("67%").
+// - Leyenda "V: ganados · E: empatados · D: perdidos · %: partidos ganados sobre jugados".
+// ---------------------------------------------------------------------------------------
+
+function tablaResultados() {
+  return within(seccion('Ganados y perdidos')).getByRole('table')
+}
+
+function filasResultados(): string[][] {
+  return within(tablaResultados())
+    .getAllByRole('row')
+    .filter((r) => within(r).queryAllByRole('columnheader').length === 0)
+    .map((r) => [...within(r).queryAllByRole('rowheader'), ...within(r).queryAllByRole('cell')].map((c) => normalizar(c.textContent)))
+}
+
+describe('Ganados y perdidos por jugador', () => {
+  it('después de 4 fechas: V, E, D y % de victorias de cada jugador', async () => {
+    // Dado que el grupo tiene 4 partidos guardados (2–1, 1–1, 0–0 y 3–1)
+    const { d } = cuatroFechas()
+    await guardarLocal(d)
+
+    // Cuando abro "Estadísticas"
+    abrir(`/g/${d.grupo.id}/estadisticas`)
+
+    // Entonces veo para cada jugador sus partidos ganados, empatados y perdidos y su % de victorias
+    await waitFor(() =>
+      expect(filasResultados()).toEqual([
+        ['Tincho', '2', '1', '0', '67%'],
+        ['Juan', '2', '2', '0', '50%'],
+        ['Lucho', '1', '0', '0', '100%'],
+        ['Rulo (inv.)', '0', '2', '0', '0%'],
+        ['Nico', '0', '2', '2', '0%'],
+        ['Pedro', '0', '2', '2', '0%'],
+      ]),
+    )
+    expect(
+      within(tablaResultados())
+        .getAllByRole('columnheader')
+        .map((c) => normalizar(c.textContent)),
+    ).toEqual(['Jugador', 'V', 'E', 'D', '%'])
+    expect(screen.getByText('V: ganados · E: empatados · D: perdidos · %: partidos ganados sobre jugados')).toBeVisible()
+    // Y la tabla de goleadores sigue igual (sin estrellas en este caso)
+    expect(filasTabla().map((f) => f.slice(0, 5))).toEqual(TABLA_CUATRO_FECHAS.map((f) => f.slice(0, 5)))
+  })
+
+  it('un gol deshecho cambia el resultado y el partido en curso no cuenta', async () => {
+    // Dado un partido terminado 1–1 porque el segundo gol de Juan se deshizo
+    const d = nuevoDatos({ Juan: false, Pedro: false })
+    const p = agregarPartido(d, ULTIMO - SEMANA, { Juan: 'A', Pedro: 'B' })
+    agregarGol(d, p, 'Juan')
+    agregarGol(d, p, 'Pedro')
+    const anulado = agregarGol(d, p, 'Juan')
+    agregarEvento(d, p, 'deshacer', null, anulado.id)
+    // Y un partido en curso que Pedro va ganando
+    const enCurso = agregarPartido(d, ULTIMO, { Juan: 'A', Pedro: 'B' }, false)
+    agregarGol(d, enCurso, 'Pedro')
+    await guardarLocal(d)
+
+    // Cuando abro "Estadísticas"
+    abrir(`/g/${d.grupo.id}/estadisticas`)
+
+    // Entonces los dos tienen un empate y nada más
+    await waitFor(() =>
+      expect(filasResultados()).toEqual([
+        ['Juan', '0', '1', '0', '0%'],
+        ['Pedro', '0', '1', '0', '0%'],
+      ]),
+    )
+  })
+})

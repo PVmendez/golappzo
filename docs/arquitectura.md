@@ -325,7 +325,8 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   `Max-Age=0`; 403 `Origin` de otro host.
 - `GET /api/yo` → 401 sin sesión; 200 `{ usuario, grupos: GrupoDeUsuario[] }` (`grupoId`,
   `nombre`, `publico`, `jugadorId`, `jugadorNombre`, `pj`, `goles`, `asistencias`,
-  `estrellas: { cantidad, suma }`), con `calcularEstadisticas` sobre los partidos terminados.
+  `victorias`, `empates`, `derrotas`, `estrellas: { cantidad, suma }`), con
+  `calcularEstadisticas` sobre los partidos terminados (y todos sus armados, para el resultado).
 - `PUT /api/grupos/:grupoId/vinculo` `{ jugadorId }` → 200 `{ jugadorId }` (idempotente;
   reemplaza el vínculo anterior de la cuenta en ese grupo); 400 cuerpo inválido o invitado;
   401 sin sesión; 403 otro origen; 404 grupo o jugador inexistente o de otro grupo; 409

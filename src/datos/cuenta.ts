@@ -463,6 +463,9 @@ async function numerosLocales(grupos: GrupoDeUsuario[]): Promise<Record<Id, Grup
       pj: fila?.pj ?? 0,
       goles: fila?.goles ?? 0,
       asistencias: fila?.asistencias ?? 0,
+      victorias: fila?.victorias ?? 0,
+      empates: fila?.empates ?? 0,
+      derrotas: fila?.derrotas ?? 0,
       estrellas: estrellas ?? { cantidad: 0, suma: 0 },
     }
   }
