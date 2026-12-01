@@ -4,6 +4,7 @@ import { entrarAGrupo, listarGrupos } from './rutas/lista'
 import { entrar, obtenerSesion, obtenerYo, salir } from './rutas/sesion'
 import { cambiarVisibilidad } from './rutas/visibilidad'
 import { desvincular, vincular } from './rutas/vinculos'
+import { cambiarNombreJugador, sumarme, yoEnGrupo } from './rutas/yo'
 
 export interface Env {
   DB: D1Database
@@ -17,6 +18,8 @@ const RUTA_SYNC = /^\/api\/grupos\/([^/]+)\/sync$/
 const RUTA_VINCULO = /^\/api\/grupos\/([^/]+)\/vinculo$/
 const RUTA_VISIBILIDAD = /^\/api\/grupos\/([^/]+)\/visibilidad$/
 const RUTA_CODIGO = /^\/api\/grupos\/([^/]+)\/codigo$/
+const RUTA_YO = /^\/api\/grupos\/([^/]+)\/yo$/
+const RUTA_SUMARME = /^\/api\/grupos\/([^/]+)\/yo\/sumarme$/
 const RUTA_ENTRAR = /^\/api\/grupos-lista\/([^/]+)\/entrar$/
 
 const noPermitido = () => error(405, 'método no permitido')
@@ -36,6 +39,12 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     return obtenerYo(env, request)
   }
 
+  // US-14: nombre de jugador de la cuenta.
+  if (url.pathname === '/api/yo/nombre') {
+    if (request.method !== 'PUT') return noPermitido()
+    return cambiarNombreJugador(env.DB, request)
+  }
+
   // US-13: reemplaza a /api/publicos y /api/publicos/:idPublico (que ahora dan 404).
   if (url.pathname === '/api/grupos-lista') {
     if (request.method !== 'GET') return noPermitido()
@@ -52,6 +61,18 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (codigo) {
     if (request.method !== 'POST') return noPermitido()
     return cambiarCodigo(env.DB, codigo[1], request)
+  }
+
+  // US-14: vínculo automático al entrar a un grupo y "Sumarme".
+  const yo = url.pathname.match(RUTA_YO)
+  if (yo) {
+    if (request.method !== 'POST') return noPermitido()
+    return yoEnGrupo(env.DB, yo[1], request)
+  }
+  const sumar = url.pathname.match(RUTA_SUMARME)
+  if (sumar) {
+    if (request.method !== 'POST') return noPermitido()
+    return sumarme(env.DB, sumar[1], request)
   }
 
   const vinculo = url.pathname.match(RUTA_VINCULO)

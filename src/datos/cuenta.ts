@@ -96,7 +96,8 @@ function suscribir(oyente: () => void): () => void {
   }
 }
 
-function guardarUsuario(usuario: Usuario | null): void {
+/** Guarda (o borra, con null) el usuario de la sesión en el cache. Uso interno de src/datos/. */
+export function guardarUsuario(usuario: Usuario | null): void {
   if (usuario === null) {
     escribirCrudo(CLAVE_SESION, null)
     escribirCrudo(CLAVE_YO, null)
@@ -121,7 +122,7 @@ const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.is
 
 function aUsuario(v: unknown): Usuario | null {
   if (!esObjeto(v) || !esTexto(v.id) || !esTexto(v.nombre)) return null
-  return { id: v.id, nombre: v.nombre, foto: esTexto(v.foto) ? v.foto : null }
+  return { id: v.id, nombre: v.nombre, foto: esTexto(v.foto) ? v.foto : null, nombreJugador: esTexto(v.nombreJugador) ? v.nombreJugador : null }
 }
 
 function aGrupoDeUsuario(v: unknown): GrupoDeUsuario | null {
@@ -189,7 +190,8 @@ export function vinculoEn(grupoId: Id): { jugadorId: Id; jugadorNombre: string }
 
 // ---- Red ----
 
-async function pedir(ruta: string, init: RequestInit = {}): Promise<Response> {
+/** fetch a la nube con la cookie; sin señal → SinConexionError. Uso interno de src/datos/. */
+export async function pedir(ruta: string, init: RequestInit = {}): Promise<Response> {
   let res: Response
   try {
     res = await globalThis.fetch(ruta, { credentials: 'same-origin', ...init })
@@ -201,24 +203,24 @@ async function pedir(ruta: string, init: RequestInit = {}): Promise<Response> {
   return res
 }
 
-const conJson = (metodo: string, cuerpo: unknown): RequestInit => ({
+export const conJson = (metodo: string, cuerpo: unknown): RequestInit => ({
   method: metodo,
   headers: { 'content-type': 'application/json', accept: 'application/json' },
   body: JSON.stringify(cuerpo),
 })
 
-async function errorDe(res: Response): Promise<CuentaError> {
+export async function errorDe(res: Response): Promise<CuentaError> {
   const cuerpo = (await res.json().catch(() => null)) as { error?: unknown } | null
   return new CuentaError(res.status, typeof cuerpo?.error === 'string' ? cuerpo.error : `HTTP ${res.status}`)
 }
 
 /** 401 en una ruta con sesión: la sesión ya no vale, se borra el cache. */
-async function sesionVencida(res: Response): Promise<never> {
+export async function sesionVencida(res: Response): Promise<never> {
   guardarUsuario(null)
   throw await errorDe(res)
 }
 
-const urlGrupo = (grupoId: Id) => `/api/grupos/${encodeURIComponent(grupoId)}`
+export const urlGrupo = (grupoId: Id) => `/api/grupos/${encodeURIComponent(grupoId)}`
 
 // ---- Sesión ----
 
@@ -324,8 +326,16 @@ export async function vincularJugador(grupoId: Id, jugadorId: Id): Promise<void>
   if (res.status === 409) throw new JugadorVinculadoError()
   if (res.status === 401) await sesionVencida(res)
   if (!res.ok) throw await errorDe(res)
-  elegirSoy(grupoId, jugadorId)
+  permitirAutoVinculo(grupoId)
+  await registrarVinculoLocal(grupoId, jugadorId)
+}
 
+/**
+ * La cuenta quedó vinculada a `jugadorId` en el grupo: "Soy" fijo en ese jugador, cache del
+ * perfil (`vinculoEn`) y `vinculados` local. Uso interno de src/datos/ (vincular, US-14).
+ */
+export async function registrarVinculoLocal(grupoId: Id, jugadorId: Id): Promise<void> {
+  elegirSoy(grupoId, jugadorId)
   const anterior = vinculoEn(grupoId)
   const usuario = sesionActual().usuario
   if (usuario) {
@@ -361,10 +371,30 @@ export async function desvincular(grupoId: Id): Promise<void> {
   const res = await pedir(`${urlGrupo(grupoId)}/vinculo`, { method: 'DELETE' })
   if (res.status === 401) await sesionVencida(res)
   if (!res.ok) throw await errorDe(res)
+  noAutoVincular(grupoId)
   const anterior = vinculoEn(grupoId)
   const yo = yoGuardado()
   if (yo) guardarYo({ ...yo, grupos: yo.grupos.filter((g) => g.grupoId !== grupoId) })
   if (anterior) await actualizarVinculadosLocal(grupoId, anterior.jugadorId, null)
+}
+
+// ---- US-14: no volver a vincular solo donde se desvinculó ----
+
+const PREFIJO_SIN_AUTO = 'golappzo:sinAutoVinculo:'
+
+/** Marca que en este celular se tocó "Desvincular" en el grupo: entrarComoYo no vincula solo. */
+function noAutoVincular(grupoId: Id): void {
+  escribirCrudo(`${PREFIJO_SIN_AUTO}${grupoId}`, '1')
+}
+
+/** Se vinculó a mano (o se sumó): vuelve a valer el vínculo automático en el grupo. */
+export function permitirAutoVinculo(grupoId: Id): void {
+  escribirCrudo(`${PREFIJO_SIN_AUTO}${grupoId}`, null)
+}
+
+/** false si en este celular se desvinculó el grupo (y no se volvió a vincular a mano). */
+export function autoVinculoPermitido(grupoId: Id): boolean {
+  return leerCrudo(`${PREFIJO_SIN_AUTO}${grupoId}`) === null
 }
 
 // ---- Grupos públicos ----

@@ -47,8 +47,8 @@ const cookieSesion = (token: string) =>
   `${COOKIE_SESION}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${DURACION_SESION_S}`
 const cookieBorrada = () => `${COOKIE_SESION}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`
 
-interface FilaUsuario { id: string; nombre: string; foto: string | null }
-const aUsuario = (f: FilaUsuario): Usuario => ({ id: f.id, nombre: f.nombre, foto: f.foto })
+interface FilaUsuario { id: string; nombre: string; foto: string | null; nombre_jugador: string | null }
+const aUsuario = (f: FilaUsuario): Usuario => ({ id: f.id, nombre: f.nombre, foto: f.foto, nombreJugador: f.nombre_jugador })
 
 /** Usuario de la cookie de sesión, o null si no hay, no existe o venció. */
 export async function usuarioDeSesion(db: D1Database, request: Request): Promise<Usuario | null> {
@@ -56,7 +56,7 @@ export async function usuarioDeSesion(db: D1Database, request: Request): Promise
   if (!token) return null
   const fila = await db
     .prepare(
-      `SELECT u.id, u.nombre, u.foto FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
+      `SELECT u.id, u.nombre, u.foto, u.nombre_jugador FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
        WHERE s.token_hash = ?1 AND s.vence_en > ?2`,
     )
     .bind(await sha256Hex(token), Date.now())
@@ -84,11 +84,13 @@ export async function entrar(env: EnvSesion, request: Request): Promise<Response
 
   const ahora = Date.now()
   const token = nuevoToken()
-  await env.DB.batch([
+  // US-14: nombre_jugador no se toca al volver a entrar (lo elige la persona, no Google).
+  const [upsert] = await env.DB.batch([
     env.DB
       .prepare(
         `INSERT INTO usuarios (id, nombre, foto, creado_en, actualizado_en) VALUES (?1, ?2, ?3, ?4, ?4)
-         ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre, foto = excluded.foto, actualizado_en = excluded.actualizado_en`,
+         ON CONFLICT(id) DO UPDATE SET nombre = excluded.nombre, foto = excluded.foto, actualizado_en = excluded.actualizado_en
+         RETURNING nombre_jugador`,
       )
       .bind(perfil.sub, perfil.nombre, perfil.foto, ahora),
     // De paso, limpiar las sesiones vencidas de esta cuenta.
@@ -97,7 +99,8 @@ export async function entrar(env: EnvSesion, request: Request): Promise<Response
       .prepare('INSERT INTO sesiones (token_hash, usuario_id, creada_en, vence_en) VALUES (?1, ?2, ?3, ?4)')
       .bind(await sha256Hex(token), perfil.sub, ahora, ahora + DURACION_SESION_S * 1000),
   ])
-  const usuario: Usuario = { id: perfil.sub, nombre: perfil.nombre, foto: perfil.foto }
+  const nombreJugador = (upsert?.results as { nombre_jugador: string | null }[] | undefined)?.[0]?.nombre_jugador ?? null
+  const usuario: Usuario = { id: perfil.sub, nombre: perfil.nombre, foto: perfil.foto, nombreJugador }
   return json({ usuario }, 200, { 'set-cookie': cookieSesion(token) })
 }
 

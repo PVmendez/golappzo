@@ -1,6 +1,6 @@
 # Especificación del MVP
 
-Especificación funcional de US-01..US-13 para desarrollar sin preguntar. Fuente:
+Especificación funcional de US-01..US-14 para desarrollar sin preguntar. Fuente:
 `docs/producto.md`, issues con label `historia`, `docs/arquitectura.md`. Las decisiones que
 no estaban en esas fuentes están en `docs/decisiones.md`. Textos entre comillas: textos
 exactos de la UI.
@@ -21,8 +21,9 @@ exactos de la UI.
 | `/g/:grupoId/partido/:partidoId/resumen` | Resumen de un partido terminado | US-07, US-08 |
 | `/g/:grupoId/estadisticas` | Estadísticas (tabla + historial) | US-08 |
 | `/g/:grupoId/puntuar/:partidoId` | Puntuar compañeros | US-11 |
-| `/g/:grupoId/vincular` | Vincular mi jugador | US-12 |
-| `/yo` | Mi perfil (con sesión de Google) | US-12 |
+| `/g/:grupoId/vincular` | Elegir mi jugador ("No soy yo") | US-12, US-14 |
+| `/yo` | Mi perfil (con sesión de Google) | US-12, US-14 |
+| `/yo/nombre` | ¿Cómo te dicen en la cancha? | US-14 |
 
 - `/explorar` y `/publico/:idPublico` (US-12) se quitan y redirigen a `/grupos`; `/?nuevo`
   redirige a `/` (US-13).
@@ -1216,3 +1217,151 @@ Casos borde:
 Ocultar un grupo de la lista; echar a alguien o revocar el acceso de quien ya entró (cambiar
 el código solo frena a los nuevos); unirse por QR; elegir el código a mano; paginar más de
 50 resultados; ver estadísticas de un grupo sin entrar; moderar o reportar grupos.
+
+---
+
+## US-14 (#25) Tu jugador es uno solo para todos los grupos
+
+Reemplaza el vínculo elegido grupo por grupo de US-12. Elegís tu **nombre de jugador** una
+vez (queda en tu cuenta) y la app te vincula sola en cada grupo donde haya un jugador con
+ese nombre. Sin sesión, nada cambia. Las estrellas siguen anónimas. Detalle técnico:
+`docs/arquitectura.md`.
+
+### Pantallas
+
+**¿Cómo te dicen en la cancha? `/yo/nombre`** (sin sesión redirige a `/`)
+- Se abre sola después de entrar con Google si la cuenta no tiene nombre de jugador. Si ya
+  lo tiene, no aparece nunca más (en ningún celular).
+- Título "¿Cómo te dicen en la cancha?", texto "Así te encontramos en todos tus grupos."
+- Campo con el nombre de pila de Google precargado (hasta 24 caracteres, se recortan
+  espacios). Botón "Listo" (`botonPrincipal`), deshabilitado si el campo queda vacío.
+- "Listo" guarda en la nube y vuelve a donde estaba (Inicio por defecto). Sin señal o si
+  falla: "No se pudo guardar. Probá de nuevo." y queda en la pantalla.
+- Si se sale sin tocar "Listo", se vuelve a preguntar en la próxima entrada.
+- Desde Mi perfil ("Cambiar") abre la misma pantalla con el nombre actual y "‹ Volver".
+
+**Hub `/g/:grupoId`** (con sesión; reemplaza la tarjeta y la línea de US-12)
+- Al abrir el grupo con señal, la app pregunta a la nube quién sos en este grupo:
+  - **Vinculado** (ya estaba o la app te vinculó sola): línea chica "Jugás como Valentino ·
+    No soy yo". "No soy yo" → `/g/:grupoId/vincular`.
+  - **Varios candidatos** con tu nombre: tarjeta "¿Cuál sos vos?" con un botón por
+    candidato y link "Soy otro de la lista" → `/g/:grupoId/vincular`.
+  - **No estás**: tarjeta "No estás en este grupo" con botón "Sumarme como Valentino", link
+    "Soy otro de la lista" → `/g/:grupoId/vincular` y "Ahora no" (oculta la tarjeta en este
+    celular para este grupo hasta volver a entrar con Google). No te agrega solo.
+- "Sumarme como Valentino": crea un jugador habitual con tu nombre de jugador, te vincula y
+  la tarjeta pasa a "Jugás como Valentino · No soy yo". Si ya hay un jugador con ese nombre
+  (vinculado a otra cuenta): "Ya hay un Valentino en este grupo." y link "Cambiar mi nombre de
+  jugador" → `/yo/nombre`.
+- Al quedar vinculado se fija `elegirSoy(grupoId, jugadorId)`.
+- Sin señal: se muestra el último estado conocido (vínculo de `golappzo:yo`); las tarjetas
+  de "No estás" y "¿Cuál sos vos?" no aparecen y "Sumarme" no se encola.
+
+**Elegir mi jugador `/g/:grupoId/vincular`** (lo de US-12, con estos cambios)
+- Título "¿Cuál sos vos?". No muestra jugadores vinculados a otras cuentas (si igual pasa
+  por carrera: "Juan ya está vinculado a otra cuenta").
+- Suma arriba el botón "Sumarme como Valentino" (si no hay en el grupo un jugador con ese
+  nombre).
+- Elegir otro reemplaza el vínculo. "Desvincular" sigue al pie; después de desvincular, la
+  app no te vuelve a vincular sola en ese grupo desde ese celular: el hub muestra la
+  tarjeta "No estás en este grupo".
+
+**Puntuar `/g/:grupoId/puntuar/:partidoId`**
+- "¿Quién sos?" no muestra jugadores vinculados a una cuenta, salvo el tuyo si tenés sesión.
+- Con sesión y vínculo en el grupo (y si jugaste ese partido): entra directo como tu jugador
+  y la línea es "Sos Valentino", sin "Cambiar".
+- Si el "Soy" guardado en el celular es un jugador vinculado a otra cuenta, se ignora y se
+  pregunta "¿Quién sos?".
+
+**Mi perfil `/yo`**
+- Arriba, después de foto y nombre: "Tus números en todos los grupos" con PJ, G, A, ★ (y
+  V · E · D, "% ganados" como hoy), en números grandes.
+- Debajo: "Nombre de jugador: Valentino · Cambiar" → `/yo/nombre`.
+- Después, el detalle por grupo como en US-12 ("como Valentino", PJ, G, A, ★).
+- Sin grupos vinculados: "Todavía no estás en ningún grupo. Entrá a tu grupo y la app te
+  encuentra sola."
+
+**Inicio con sesión y sin grupos**: el texto de US-13 pasa a "Hola, Valentino. Buscá tu grupo
+y la app te encuentra sola." con el mismo botón "Buscar mi grupo".
+
+### Flujo
+1. Entrar con Google por primera vez → `/yo/nombre` con "Valentino" precargado → "Listo".
+2. Para cada grupo de este celular, la app pregunta a la nube quién sos; donde hay un
+   "Valentino" libre queda vinculado solo. Los grupos vinculados se suman a "Mis grupos".
+3. Entrar a un grupo nuevo → si hay "Valentino" libre: "Jugás como Valentino"; si no:
+   "Sumarme como Valentino".
+4. "No soy yo" → Elegir mi jugador → otro jugador o "Sumarme como Valentino".
+5. Mi perfil muestra el total de todos los grupos arriba.
+
+### Datos
+- D1: `usuarios.nombre_jugador` (migración `0007_jugador_global.sql`). `vinculos` sigue igual
+  (una fila por grupo), ahora lo crea la app sola.
+- Coincidencia: nombre normalizado igual (minúsculas, sin acentos ni espacios de más), solo
+  habituales sin vínculo. Nada de parecidos: "Valen" no coincide con "Valentino".
+- API (ver plan): `POST /api/grupos/:grupoId/yo` (vinculado / auto / elegir / nuevo),
+  `POST /api/grupos/:grupoId/yo/sumarme`, `PUT`/`DELETE /api/grupos/:grupoId/vinculo`,
+  guardar el nombre de jugador. `GET /api/yo` suma `nombreJugador`.
+- `/sync`: puntuación con `deJugadorId` vinculado a una cuenta solo vale con la cookie de
+  esa cuenta; si no, se descarta en silencio. El `de` se sigue sin guardar.
+- Cambiar el nombre de jugador no renombra jugadores ni toca vínculos existentes: solo vale
+  para las próximas coincidencias.
+
+### Criterios de aceptación
+```gherkin
+Escenario: (1) elijo mi nombre de jugador una sola vez
+  Dado que entro con Google por primera vez
+  Entonces la app me pregunta "¿Cómo te dicen en la cancha?" con mi nombre precargado
+  Y no me lo vuelve a preguntar
+
+Escenario: (2) entro a un grupo donde ya estoy cargado
+  Dado que mi nombre de jugador es "Valentino"
+  Y el grupo "Futbol" tiene un jugador "Valentino" sin cuenta
+  Cuando entro al grupo
+  Entonces quedo como "Valentino" sin elegir nada
+  Y veo "Jugás como Valentino"
+
+Escenario: (3) no soy ese
+  Dado que la app me vinculó con un jugador que no soy yo
+  Cuando toco "No soy yo"
+  Entonces puedo elegir otro jugador o sumarme como nuevo
+
+Escenario: (4) entro a un grupo donde no estoy
+  Dado que el grupo no tiene ningún jugador con mi nombre
+  Cuando entro al grupo
+  Entonces veo "Sumarme como Valentino"
+  Y no me agrega solo
+
+Escenario: (5) nadie se hace pasar por mí
+  Dado que "Valentino" está vinculado a mi cuenta
+  Cuando otro celular quiere elegir "Soy Valentino" para puntuar
+  Entonces Valentino no aparece en la lista
+  Y la nube descarta puntuaciones a nombre de Valentino que no vengan de mi cuenta
+
+Escenario: (6) estadísticas globales
+  Cuando abro "Mi perfil"
+  Entonces veo mis partidos, goles, asistencias y estrellas sumando todos mis grupos
+```
+
+Casos borde:
+7. La coincidencia ignora mayúsculas, acentos y espacios: "valentino " vincula con
+   "Valentino"; "Valen" no.
+8. Los invitados y los jugadores ya vinculados a otra cuenta nunca se vinculan solos.
+9. Si hay varios candidatos, no se vincula solo: aparece "¿Cuál sos vos?" con ellos.
+10. "Sumarme como Valentino" crea un habitual (no invitado) y queda vinculado; aparece en
+    Jugadores y en el armado. Con el nombre ya tomado: "Ya hay un Valentino en este grupo."
+11. Abrir un grupo (público o con código) sin tocar "Sumarme" no crea jugadores.
+12. Con sesión y vínculo, Puntuar entra como tu jugador sin "Cambiar"; sin sesión, los
+    jugadores vinculados no aparecen en "¿Quién sos?".
+13. Una puntuación de un jugador vinculado subida sin la cookie de su cuenta (o con la de
+    otra) se descarta; la de un jugador sin cuenta se acepta como siempre.
+14. Después de "Desvincular", ese grupo no se vuelve a vincular solo en ese celular.
+15. Cambiar el nombre de jugador no cambia vínculos ya hechos.
+16. Sin sesión, el hub, Puntuar y Jugadores se ven y andan igual que antes de US-14.
+17. Sin señal, el hub muestra el último vínculo conocido y no aparecen "Sumarme" ni "¿Cuál
+    sos vos?".
+18. La nube sigue sin guardar quién dio cada estrella.
+
+### Fuera de alcance
+Unir dos jugadores duplicados del mismo grupo (R2); coincidencias por parecido o apodos
+alternativos; renombrar jugadores al cambiar el nombre de jugador; vincular invitados; que
+la cuenta dé permisos sobre el grupo.

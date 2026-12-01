@@ -8,6 +8,7 @@ import { BarraVolver } from '../componentes/BarraVolver'
 import { botonSecundario, linkTexto, tituloPantalla, tituloSeccion } from '../componentes/estilos'
 import { usePerfil, useSesionConfirmada } from '../hooks/useCuenta'
 import {
+  nombreJugadorDe,
   ordenarPorUso,
   TEXTO_NECESITA_CONEXION,
   TEXTO_SIN_VINCULOS,
@@ -16,8 +17,12 @@ import {
   type NumerosJugador,
 } from '../logica/cuenta'
 import { textoPorcentaje, tramosResultados } from '../logica/estadisticas'
+import type { EstadoNombreJugador } from './NombreJugador'
 
-/** Mi perfil `/yo` (US-12): totales y una fila por grupo vinculado. Sin sesión vuelve al Inicio. */
+/**
+ * Mi perfil `/yo` (US-12, US-14): "Tus números en todos los grupos" arriba, el nombre de jugador
+ * con "Cambiar" y una fila por grupo vinculado. Sin sesión vuelve al Inicio.
+ */
 export function MiPerfil() {
   const navigate = useNavigate()
   const usuario = useSesionConfirmada()
@@ -44,6 +49,7 @@ export function MiPerfil() {
     )
 
   const perfil = yo.usuario ?? usuario
+  const nombreJugador = nombreJugadorDe({ nombre: perfil.nombre, nombreJugador: perfil.nombreJugador ?? usuario.nombreJugador })
   const total = totalPerfil(grupos)
 
   async function cerrarSesion() {
@@ -78,10 +84,22 @@ export function MiPerfil() {
 
         <section aria-labelledby="perfil-total" className="flex flex-col gap-3">
           <h2 id="perfil-total" className={tituloSeccion}>
-            Total
+            Tus números en todos los grupos
           </h2>
           <Numeros numeros={total} grande />
         </section>
+
+        <p className="flex items-center justify-between gap-2 text-xl">
+          <span className="min-w-0 break-words font-semibold">{`Nombre de jugador: ${nombreJugador}`}</span>
+          <span className="flex shrink-0 items-center">
+            <span aria-hidden="true" className="text-niebla">
+              ·
+            </span>
+            <Link to="/yo/nombre" state={{ volver: '/yo' } satisfies EstadoNombreJugador} className={`${linkTexto} px-2`}>
+              Cambiar
+            </Link>
+          </span>
+        </p>
 
         <section aria-labelledby="perfil-grupos" className="flex flex-col gap-3">
           <h2 id="perfil-grupos" className={tituloSeccion}>

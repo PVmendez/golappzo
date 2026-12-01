@@ -111,6 +111,11 @@ export interface Usuario {
   id: Id
   nombre: string
   foto: string | null
+  /**
+   * US-14: nombre de jugador de la cuenta (cómo te dicen en la cancha), el mismo en todos los
+   * grupos. null hasta que la persona lo confirma con PUT /api/yo/nombre.
+   */
+  nombreJugador: string | null
 }
 
 /** GET /api/sesion. `googleClientId` null = login apagado (no mostrar el botón). */
@@ -187,3 +192,39 @@ export interface RespuestaCodigo {
   codigo: string
 }
 
+
+// ---- US-14 (#25): tu jugador es uno solo para todos los grupos ----
+
+/** Cuerpo y 200 de PUT /api/yo/nombre (recortado, 1 a 24 caracteres). */
+export interface PedidoNombreJugador {
+  nombreJugador: string
+}
+export type RespuestaNombreJugador = PedidoNombreJugador
+
+/** Cuerpo de POST /api/grupos/:grupoId/yo: `{}` o `{ autoVincular: false }`. */
+export interface PedidoYoEnGrupo {
+  /** false: no vincular solo aunque haya un único candidato (se tocó "Desvincular" en este celular). */
+  autoVincular?: boolean
+}
+
+/** Habitual sin vínculo cuyo nombre coincide con el nombre de jugador de la cuenta. */
+export interface CandidatoYo {
+  jugadorId: Id
+  nombre: string
+}
+
+/**
+ * 200 de POST /api/grupos/:grupoId/yo.
+ * - vinculado: ya tenía vínculo en el grupo. auto: se vinculó recién con el único candidato.
+ * - elegir: varios candidatos (o uno con autoVincular false); no se vinculó.
+ * - nuevo: ningún candidato; no se vinculó ni se creó nada.
+ */
+export type ResultadoYo =
+  | { estado: 'vinculado' | 'auto'; jugadorId: Id }
+  | { estado: 'elegir'; candidatos: CandidatoYo[] }
+  | { estado: 'nuevo' }
+
+/** 200 de POST /api/grupos/:grupoId/yo/sumarme. */
+export interface RespuestaSumarme {
+  jugadorId: Id
+}

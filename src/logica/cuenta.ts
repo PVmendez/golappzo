@@ -8,7 +8,10 @@ export const TEXTO_PRIVADO = 'Privado: aparece en la lista con candado. Se entra
 export const TEXTO_PUBLICO = 'Público: cualquiera lo encuentra en Buscar grupos y entra.'
 export const TEXTO_ERROR_VISIBILIDAD = 'No se pudo cambiar. Probá de nuevo.'
 export const TEXTO_SIN_VINCULOS =
-  'Todavía no vinculaste tu jugador en ningún grupo. Entrá a un grupo y tocá Vincular mi jugador.'
+  'Todavía no estás en ningún grupo. Entrá a tu grupo y la app te encuentra sola.'
+// US-14 (#25): nombre de jugador global.
+export const TEXTO_ERROR_NOMBRE_JUGADOR = 'No se pudo guardar. Probá de nuevo.'
+export const LARGO_NOMBRE_JUGADOR = 24
 
 /** "Juan Pérez" → "Juan" (lo que se ve al lado del avatar). */
 export function nombreDePila(nombre: string): string {
@@ -83,3 +86,19 @@ export function ordenarPorUso<G extends { grupoId: string; nombre: string }>(
     return a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
   })
 }
+
+/** "Hola, Juan. Buscá tu grupo…": Inicio con sesión de Google y sin grupos en el celular (US-14). */
+export function textoBienvenidaSinGrupos(nombre: string): string {
+  return `Hola, ${nombreDePila(nombre)}. Buscá tu grupo y la app te encuentra sola.`
+}
+
+/** Nombre de jugador de la cuenta (US-14); si todavía no lo eligió, el nombre de pila de Google. */
+export function nombreJugadorDe(usuario: { nombre: string; nombreJugador?: string | null }): string {
+  return (usuario.nombreJugador ?? nombreDePila(usuario.nombre)).trim().slice(0, LARGO_NOMBRE_JUGADOR)
+}
+
+/** "Ya hay un Valentino en este grupo." (US-14, Sumarme con el nombre tomado). */
+export function textoNombreTomado(nombre: string): string {
+  return `Ya hay un ${nombre} en este grupo.`
+}
+

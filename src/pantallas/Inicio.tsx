@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Id } from '../../shared/tipos'
 import { descargarGruposVinculados, entrarConGoogle, obtenerYo, useSesion } from '../datos/cuenta'
 import { useEnLinea, useMarcador, useMisGrupos } from '../datos/hooks'
@@ -11,7 +11,9 @@ import { Logo } from '../componentes/Logo'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
 import { useGruposEnVivo } from '../hooks/useGruposEnVivo'
 import { useRetomarPartido } from '../hooks/useRetomarPartido'
-import { nombreDePila, TEXTO_ERROR_ENTRAR } from '../logica/cuenta'
+import { buscarmeEnGrupos } from '../hooks/useYoEnGrupo'
+import type { EstadoNombreJugador } from './NombreJugador'
+import { nombreDePila, TEXTO_ERROR_ENTRAR, textoBienvenidaSinGrupos } from '../logica/cuenta'
 import { ordenarConEnVivo, TEXTO_BAJADA, TEXTO_MIS_GRUPOS_VACIO, textoUltimoUso } from '../logica/grupos'
 import { mostrarVincularDeNuevo } from '../logica/ahoraNo'
 
@@ -84,7 +86,7 @@ function MisGrupos({ grupos }: { grupos: MiGrupo[] }) {
         Mis grupos
       </h2>
       {grupos.length === 0 ? (
-        <p className="border-l-4 border-tiza/30 bg-panel/80 px-4 py-4 text-xl font-semibold">{TEXTO_MIS_GRUPOS_VACIO}</p>
+        <MisGruposVacio />
       ) : (
         <ul className="flex flex-col gap-2.5">
           {ordenados.map((g) => (
@@ -94,6 +96,28 @@ function MisGrupos({ grupos }: { grupos: MiGrupo[] }) {
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+/**
+ * Sin grupos en el celular. Con sesión de Google (p. ej. un celular nuevo) la tarjeta guía a
+ * buscar el grupo (la app te encuentra sola, US-14); sin sesión, el texto de siempre.
+ */
+function MisGruposVacio() {
+  const { usuario } = useSesion()
+  if (!usuario)
+    return <p className="border-l-4 border-tiza/30 bg-panel/80 px-4 py-4 text-xl font-semibold">{TEXTO_MIS_GRUPOS_VACIO}</p>
+  return (
+    <section
+      aria-label="Buscá tu grupo"
+      className="flex flex-col gap-4 border-l-4 border-equipo-a bg-panel/90 px-4 py-5 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+    >
+      <p className="text-[1.45rem] leading-snug font-bold">{textoBienvenidaSinGrupos(usuario.nombre)}</p>
+      <Link to="/grupos" className={`${botonPrincipal} gap-3`}>
+        <IconoLupa className="size-7 shrink-0" />
+        Buscar mi grupo
+      </Link>
     </section>
   )
 }
@@ -175,6 +199,7 @@ function ChipSinSenal() {
 function CuentaInicio() {
   const { usuario, googleClientId } = useSesion()
   const enLinea = useEnLinea()
+  const navigate = useNavigate()
   const [error, setError] = useState(false)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
   const usuarioId = usuario?.id
@@ -194,8 +219,13 @@ function CuentaInicio() {
     clearTimeout(temporizador.current)
     setError(false)
     try {
-      await entrarConGoogle(credencial)
+      const nuevo = await entrarConGoogle(credencial)
       mostrarVincularDeNuevo()
+      // US-14: la primera vez se elige el nombre de jugador; con él, la app te busca en los grupos.
+      if (nuevo.nombreJugador == null) {
+        const estado: EstadoNombreJugador = { primeraVez: true }
+        navigate('/yo/nombre', { state: estado })
+      } else buscarmeEnGrupos(listarMisGrupos().map((g) => g.id))
     } catch {
       setError(true)
       temporizador.current = setTimeout(() => setError(false), 5000)
