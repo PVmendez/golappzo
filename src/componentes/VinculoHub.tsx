@@ -94,8 +94,8 @@ export function VinculoHub({ grupoId }: { grupoId: Id }) {
         <ul className="flex flex-col gap-3">
           {(resultado.candidatos ?? []).map((c) => (
             <li key={c.jugadorId}>
-              <button type="button" disabled={enviando} onClick={() => elegir(c.jugadorId)} className={`${botonSecundario} disabled:opacity-50`}>
-                <span className="truncate">{c.nombre}</span>
+              <button type="button" disabled={enviando} onClick={() => elegir(c.jugadorId)} className={`${botonSecundario} py-3 disabled:opacity-50`}>
+                <span className="min-w-0 break-words text-center leading-tight">{c.nombre}</span>
               </button>
             </li>
           ))}
@@ -120,8 +120,8 @@ export function VinculoHub({ grupoId }: { grupoId: Id }) {
   return (
     <section aria-label="No estás en este grupo" className={tarjeta}>
       <p className="text-center text-xl font-bold">No estás en este grupo</p>
-      <button type="button" disabled={enviando} onClick={sumarmeAhora} className={botonPrincipal}>
-        <span className="truncate">{`Sumarme como ${miNombre}`}</span>
+      <button type="button" disabled={enviando} onClick={sumarmeAhora} className={`${botonPrincipal} py-3`}>
+        <span className="min-w-0 text-balance break-words text-center leading-tight">{`Sumarme como ${miNombre}`}</span>
       </button>
       <div aria-live="polite" className="flex flex-col">
         {mensajeError}

@@ -89,14 +89,16 @@ export function MiPerfil() {
           <Numeros numeros={total} grande />
         </section>
 
-        <p className="flex flex-wrap items-center gap-x-1 text-xl">
-          <span className="font-semibold">{`Nombre de jugador: ${nombreJugador}`}</span>
-          <span aria-hidden="true" className="text-niebla">
-            ·
+        <p className="flex items-center justify-between gap-2 text-xl">
+          <span className="min-w-0 break-words font-semibold">{`Nombre de jugador: ${nombreJugador}`}</span>
+          <span className="flex shrink-0 items-center">
+            <span aria-hidden="true" className="text-niebla">
+              ·
+            </span>
+            <Link to="/yo/nombre" state={{ volver: '/yo' } satisfies EstadoNombreJugador} className={`${linkTexto} px-2`}>
+              Cambiar
+            </Link>
           </span>
-          <Link to="/yo/nombre" state={{ volver: '/yo' } satisfies EstadoNombreJugador} className={`${linkTexto} px-2`}>
-            Cambiar
-          </Link>
         </p>
 
         <section aria-labelledby="perfil-grupos" className="flex flex-col gap-3">

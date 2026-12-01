@@ -135,3 +135,6 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 - [US-14] Los jugadores vinculados a una cuenta no aparecen en "¿Quién sos?" de Puntuar ni en Elegir mi jugador para otros celulares/cuentas; con sesión y vínculo, Puntuar queda fijo en tu jugador sin "Cambiar"; la nube descarta en silencio puntuaciones de un jugador vinculado sin su cookie. Motivo: nadie se hace pasar por vos.
 - [US-14] Mi perfil pone arriba "Tus números en todos los grupos" y el Inicio con sesión y sin grupos dice "Hola, X. Buscá tu grupo y la app te encuentra sola." Motivo: reflejar el vínculo automático.
 - [US-14] Sin señal no se consulta ni se crea el vínculo (no se encola): el hub muestra el último vínculo conocido. Motivo: el vínculo depende de la nube; el partido sigue offline igual.
+
+- [US-14, riesgo aceptado] Si alguien con jugador vinculado puntúa y la subida sale sin su sesión (tocó "Salir" con cosas sin subir o se le venció), la nube descarta esas estrellas sin avisar. Motivo: es la regla que impide puntuar a nombre de otro; el caso es raro.
+- [US-14, riesgo aceptado] Si dos cuentas tocan "Sumarme" con el mismo nombre en el mismo instante pueden quedar dos jugadores con ese nombre. Unir duplicados queda para R2.
