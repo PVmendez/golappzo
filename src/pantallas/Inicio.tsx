@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Id } from '../../shared/tipos'
 import { descargarGruposVinculados, entrarConGoogle, obtenerYo, useSesion } from '../datos/cuenta'
 import { useEnLinea, useMarcador, useMisGrupos } from '../datos/hooks'
@@ -11,6 +11,8 @@ import { Logo } from '../componentes/Logo'
 import { botonPrincipal, botonSecundario } from '../componentes/estilos'
 import { useGruposEnVivo } from '../hooks/useGruposEnVivo'
 import { useRetomarPartido } from '../hooks/useRetomarPartido'
+import { buscarmeEnGrupos } from '../hooks/useYoEnGrupo'
+import type { EstadoNombreJugador } from './NombreJugador'
 import { nombreDePila, TEXTO_ERROR_ENTRAR, textoBienvenidaSinGrupos } from '../logica/cuenta'
 import { ordenarConEnVivo, TEXTO_BAJADA, TEXTO_MIS_GRUPOS_VACIO, textoUltimoUso } from '../logica/grupos'
 import { mostrarVincularDeNuevo } from '../logica/ahoraNo'
@@ -100,7 +102,7 @@ function MisGrupos({ grupos }: { grupos: MiGrupo[] }) {
 
 /**
  * Sin grupos en el celular. Con sesión de Google (p. ej. un celular nuevo) la tarjeta guía a
- * buscar el grupo y vincular el jugador; sin sesión, el texto de siempre.
+ * buscar el grupo (la app te encuentra sola, US-14); sin sesión, el texto de siempre.
  */
 function MisGruposVacio() {
   const { usuario } = useSesion()
@@ -197,6 +199,7 @@ function ChipSinSenal() {
 function CuentaInicio() {
   const { usuario, googleClientId } = useSesion()
   const enLinea = useEnLinea()
+  const navigate = useNavigate()
   const [error, setError] = useState(false)
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined)
   const usuarioId = usuario?.id
@@ -216,8 +219,13 @@ function CuentaInicio() {
     clearTimeout(temporizador.current)
     setError(false)
     try {
-      await entrarConGoogle(credencial)
+      const nuevo = await entrarConGoogle(credencial)
       mostrarVincularDeNuevo()
+      // US-14: la primera vez se elige el nombre de jugador; con él, la app te busca en los grupos.
+      if (nuevo.nombreJugador == null) {
+        const estado: EstadoNombreJugador = { primeraVez: true }
+        navigate('/yo/nombre', { state: estado })
+      } else buscarmeEnGrupos(listarMisGrupos().map((g) => g.id))
     } catch {
       setError(true)
       temporizador.current = setTimeout(() => setError(false), 5000)

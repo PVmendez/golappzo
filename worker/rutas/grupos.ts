@@ -18,6 +18,7 @@ import type {
   RespuestaGrupo,
 } from '../../shared/tipos'
 import { error, esJson, esObjeto, json, leerJson, mismoOrigen } from '../http'
+import { usuarioDeSesion } from './sesion'
 
 interface FilaEstrellas { jugador_id: string; cantidad: number; suma: number }
 interface FilaGrupo {
@@ -324,6 +325,27 @@ async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSy
   })
 }
 
+/**
+ * US-14: una puntuación cuyo `deJugadorId` está vinculado a una cuenta solo vale si el pedido
+ * trae la cookie de esa cuenta; si no, se descarta en silencio. Jugadores sin cuenta, igual que
+ * siempre. El `de` solo sirve para validar: no se guarda.
+ */
+async function sinSuplantar(db: D1Database, request: Request, puntuaciones: Puntuacion[]): Promise<Puntuacion[]> {
+  if (puntuaciones.length === 0) return puntuaciones
+  const duenos = await existentes<{ jugador_id: string; usuario_id: string }>(
+    db,
+    'SELECT jugador_id, usuario_id FROM vinculos WHERE jugador_id IN (SELECT value FROM json_each(?))',
+    puntuaciones.map((p) => p.deJugadorId),
+  )
+  if (duenos.length === 0) return puntuaciones
+  const duenoDe = new Map(duenos.map((f) => [f.jugador_id, f.usuario_id]))
+  const usuarioId = (await usuarioDeSesion(db, request))?.id ?? null
+  return puntuaciones.filter((p) => {
+    const dueno = duenoDe.get(p.deJugadorId)
+    return dueno === undefined || dueno === usuarioId
+  })
+}
+
 // Un INSERT por tabla con todas las filas del lote como un único parámetro JSON:
 // pocas consultas por invocación (límite de D1) y nada de SQL concatenado.
 // US-13: el grupo nace con código, id público y nombre de búsqueda (privado por defecto).
@@ -410,7 +432,7 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
 
   const motivo = await validarReferencias(db, grupoId, lote)
   if (motivo) return error(400, motivo)
-  const puntuaciones = await puntuacionesValidas(db, grupoId, lote)
+  const puntuaciones = await sinSuplantar(db, request, await puntuacionesValidas(db, grupoId, lote))
 
   const sentencias: D1PreparedStatement[] = [
     db

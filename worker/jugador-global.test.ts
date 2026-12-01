@@ -1,5 +1,5 @@
 // US-14 (#25) Tu jugador es uno solo para todos los grupos: Worker real + D1 en memoria + Google
-// falso. Plan: docs/plan-us14.md.
+// falso. Plan: docs/arquitectura.md.
 //
 // Interfaz que asumen estos tests:
 // - Migración `migrations/0007_jugador_global.sql`: `usuarios.nombre_jugador TEXT` (null hasta que

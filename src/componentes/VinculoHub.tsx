@@ -1,34 +1,114 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useSesion } from '../datos/cuenta'
-import { usePerfil } from '../hooks/useCuenta'
+import type { Id } from '../../shared/tipos'
+import { useVinculo, vincularJugador } from '../datos/cuenta'
+import { useJugadores } from '../datos/hooks'
+import { NombreTomadoError, sumarme } from '../datos/jugadorGlobal'
+import { useYoEnGrupo } from '../hooks/useYoEnGrupo'
 import { ocultarVincular, vincularOculto } from '../logica/ahoraNo'
-import { botonPrincipal, linkTexto } from './estilos'
+import { nombreJugadorDe, textoNombreTomado } from '../logica/cuenta'
+import type { EstadoNombreJugador } from '../pantallas/NombreJugador'
+import { botonPrincipal, botonSecundario, linkTexto } from './estilos'
+
+const tarjeta = 'flex flex-col gap-3 border-l-4 border-equipo-a bg-panel/90 px-4 py-4'
 
 /**
- * Hub con sesión de Google (US-12): tarjeta "¿Sos uno de este grupo?" o la línea
- * "Vinculado como Juan · Cambiar". Sin sesión no muestra nada.
+ * Hub con sesión de Google (US-14): "Jugás como Valentino · No soy yo", la tarjeta "No estás en
+ * este grupo" (Sumarme / Soy otro de la lista / Ahora no) o "¿Cuál sos vos?" con los candidatos.
+ * Sin sesión no muestra nada. Sin señal, solo el último vínculo conocido.
  */
-export function VinculoHub({ grupoId }: { grupoId: string }) {
-  const { usuario } = useSesion()
-  // Mientras el perfil se pide no se muestra nada (sin parpadeo). Si no se pudo bajar (celular
-  // nuevo con la nube caída) usePerfil da la sesión sin vínculos y la tarjeta se ve igual.
-  const yo = usePerfil(Boolean(usuario))
+export function VinculoHub({ grupoId }: { grupoId: Id }) {
+  const { usuario, enLinea, resultado, setResultado } = useYoEnGrupo(grupoId)
+  const vinculo = useVinculo(grupoId)
+  const jugadores = useJugadores(grupoId)
   const [oculto, setOculto] = useState(() => vincularOculto(grupoId))
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<'tomado' | 'otro' | null>(null)
 
-  if (!usuario || !yo) return null
-  const vinculo = yo.grupos.find((g) => g.grupoId === grupoId)
+  if (!usuario) return null
+  const miNombre = nombreJugadorDe(usuario)
 
-  if (vinculo)
+  // Vinculado según la nube (recién preguntado) o, mientras tanto / sin señal, según el cache.
+  const vinculadoA =
+    resultado && (resultado.estado === 'vinculado' || resultado.estado === 'auto')
+      ? (resultado.jugadorId ?? vinculo?.jugadorId)
+      : resultado
+        ? undefined
+        : vinculo?.jugadorId
+  if (vinculadoA) {
+    const nombre = jugadores?.find((j) => j.id === vinculadoA)?.nombre ?? (vinculo?.jugadorId === vinculadoA ? vinculo.jugadorNombre : miNombre)
     return (
       <p className="flex flex-wrap items-center justify-center gap-x-1 text-center text-lg text-niebla">
-        <span className="font-semibold text-tiza">{`Vinculado como ${vinculo.jugadorNombre}`}</span>
+        <span className="font-semibold text-tiza">{`Jugás como ${nombre}`}</span>
         <span aria-hidden="true">·</span>
         <Link to="vincular" className={`${linkTexto} px-2 text-tiza`}>
-          Cambiar
+          No soy yo
         </Link>
       </p>
     )
+  }
+
+  // "No estás" y "¿Cuál sos vos?" solo con respuesta de la nube (sin señal no aparecen).
+  if (!resultado || !enLinea) return null
+
+  const mensajeError =
+    error === 'tomado' ? (
+      <>
+        <p className="text-center text-xl font-bold text-equipo-b">{textoNombreTomado(miNombre)}</p>
+        <Link to="/yo/nombre" state={{ volver: `/g/${grupoId}` } satisfies EstadoNombreJugador} className={`${linkTexto} self-center`}>
+          Cambiar mi nombre de jugador
+        </Link>
+      </>
+    ) : error === 'otro' ? (
+      <p className="text-center text-xl font-bold text-equipo-b">No se pudo. Probá de nuevo.</p>
+    ) : null
+
+  async function elegir(jugadorId: Id) {
+    setEnviando(true)
+    setError(null)
+    try {
+      await vincularJugador(grupoId, jugadorId)
+      setResultado({ estado: 'vinculado', jugadorId })
+    } catch {
+      setError('otro')
+    }
+    setEnviando(false)
+  }
+
+  async function sumarmeAhora() {
+    setEnviando(true)
+    setError(null)
+    try {
+      const jugadorId = await sumarme(grupoId)
+      setResultado({ estado: 'vinculado', jugadorId })
+    } catch (e) {
+      setError(e instanceof NombreTomadoError ? 'tomado' : 'otro')
+    }
+    setEnviando(false)
+  }
+
+  if (resultado.estado === 'elegir') {
+    return (
+      <section aria-label="¿Cuál sos vos?" className={tarjeta}>
+        <p className="text-center text-xl font-bold">¿Cuál sos vos?</p>
+        <ul className="flex flex-col gap-3">
+          {(resultado.candidatos ?? []).map((c) => (
+            <li key={c.jugadorId}>
+              <button type="button" disabled={enviando} onClick={() => elegir(c.jugadorId)} className={`${botonSecundario} disabled:opacity-50`}>
+                <span className="truncate">{c.nombre}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div aria-live="polite" className="flex flex-col">
+          {mensajeError}
+        </div>
+        <Link to="vincular" className={`${linkTexto} self-center`}>
+          Soy otro de la lista
+        </Link>
+      </section>
+    )
+  }
 
   if (oculto) return null
 
@@ -38,14 +118,22 @@ export function VinculoHub({ grupoId }: { grupoId: string }) {
   }
 
   return (
-    <section aria-label="Vincular mi jugador" className="flex flex-col gap-3 border-l-4 border-equipo-a bg-panel/90 px-4 py-4">
-      <p className="text-center text-xl font-bold">¿Sos uno de este grupo?</p>
-      <Link to="vincular" className={botonPrincipal}>
-        Vincular mi jugador
-      </Link>
-      <button type="button" onClick={ahoraNo} className={`${linkTexto} self-center`}>
-        Ahora no
+    <section aria-label="No estás en este grupo" className={tarjeta}>
+      <p className="text-center text-xl font-bold">No estás en este grupo</p>
+      <button type="button" disabled={enviando} onClick={sumarmeAhora} className={botonPrincipal}>
+        <span className="truncate">{`Sumarme como ${miNombre}`}</span>
       </button>
+      <div aria-live="polite" className="flex flex-col">
+        {mensajeError}
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-x-2">
+        <Link to="vincular" className={linkTexto}>
+          Soy otro de la lista
+        </Link>
+        <button type="button" onClick={ahoraNo} className={linkTexto}>
+          Ahora no
+        </button>
+      </div>
     </section>
   )
 }

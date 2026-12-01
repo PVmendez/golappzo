@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import type { Equipo, Id } from '../../shared/tipos'
 import { puntuacionAbierta } from '../../shared/puntuaciones'
+import { useInfoGrupo, useVinculo } from '../datos/cuenta'
 import { useJugadoresDelPartido, usePartido, type JugadorDelPartido } from '../datos/hooks'
 import { misPuntuaciones, puntuar } from '../datos/puntuaciones'
 import { elegirSoy, useSoy } from '../datos/soy'
 import { BarraSuperior } from '../componentes/BarraSuperior'
 import { botonPrincipal, botonSecundario, tituloPantalla } from '../componentes/estilos'
 import { useAhora } from '../hooks/useAhora'
-import { ESTRELLAS, nombreEstrella, pasoPuntuar } from '../logica/puntuar'
+import { useYoEnGrupo } from '../hooks/useYoEnGrupo'
+import { ESTRELLAS, nombreEstrella, pasoPuntuar, quienPuntua } from '../logica/puntuar'
 import { nombreConInvitado } from '../logica/resumen'
 import { useGrupoCargado } from './CargaGrupo'
 
@@ -19,15 +21,33 @@ const colorBorde: Record<Equipo, string> = { A: 'border-equipo-a', B: 'border-eq
  * Puntuar compañeros `/g/:grupoId/puntuar/:partidoId` (US-11): "¿Quién sos?" (se recuerda en
  * el celular), después 1 a 5 estrellas por cada uno que jugó (menos uno mismo), que se guardan
  * al tocarlas. Pasadas 24 h desde el final, cerrado. Si el partido sigue en curso, al Juego.
+ * US-14: los vinculados a una cuenta no se pueden elegir (salvo el propio); con sesión y vínculo,
+ * "Sos Juan" queda fijo.
  */
 export function Puntuar() {
   const grupo = useGrupoCargado()
   const { partidoId } = useParams()
   const partido = usePartido(partidoId)
   const jugadores = useJugadoresDelPartido(partidoId)
-  const soy = useSoy(grupo.id)
+  const guardado = useSoy(grupo.id)
+  const { usuario, resultado } = useYoEnGrupo(grupo.id)
+  const vinculo = useVinculo(grupo.id)
+  const vinculados = useInfoGrupo(grupo.id)?.vinculados
   const [cambiando, setCambiando] = useState(false)
   const ahora = useAhora(60_000)
+
+  const propio =
+    resultado && (resultado.estado === 'vinculado' || resultado.estado === 'auto')
+      ? (resultado.jugadorId ?? null)
+      : resultado
+        ? null
+        : (vinculo?.jugadorId ?? null)
+  const { soy, fijo, ajenos } = quienPuntua({
+    guardado,
+    propio: usuario ? propio : null,
+    vinculados: vinculados ?? [],
+    jugaron: jugadores?.map((j) => j.id),
+  })
 
   const noEsta = partido === null || (partido !== undefined && partido.grupoId !== grupo.id)
   const paso = pasoPuntuar({
@@ -35,7 +55,7 @@ export function Puntuar() {
     abierta: partido ? puntuacionAbierta(partido, ahora) : false,
     jugaron: jugadores?.map((j) => j.id),
     soy,
-    cambiando,
+    cambiando: cambiando && !fijo,
   })
 
   if (paso === 'en-curso' && partido) return <Navigate to={`/g/${grupo.id}/partido/${partido.id}`} replace />
@@ -54,7 +74,7 @@ export function Puntuar() {
           <Aviso grupoId={grupo.id} texto="La puntuación de este partido ya cerró." />
         ) : paso === 'quien' ? (
           <QuienSos
-            jugadores={jugadores ?? []}
+            jugadores={(jugadores ?? []).filter((j) => !ajenos.has(j.id))}
             onElegir={(id) => {
               elegirSoy(grupo.id, id)
               setCambiando(false)
@@ -67,7 +87,7 @@ export function Puntuar() {
             partidoId={partido!.id}
             soy={jugadores!.find((j) => j.id === soy)!}
             jugadores={jugadores!}
-            onCambiar={() => setCambiando(true)}
+            onCambiar={fijo ? undefined : () => setCambiando(true)}
           />
         )}
       </main>
@@ -115,7 +135,8 @@ interface PropsEstrellas {
   partidoId: Id
   soy: JugadorDelPartido
   jugadores: JugadorDelPartido[]
-  onCambiar: () => void
+  /** Sin "Cambiar" (undefined) cuando el jugador queda fijo por el vínculo de la cuenta. */
+  onCambiar?: () => void
 }
 
 type EstadoGuardado = 'nada' | 'guardado' | 'error'
@@ -166,14 +187,19 @@ function Estrellas({ grupoId, partidoId, soy, jugadores, onCambiar }: PropsEstre
     <>
       <h1 className="sr-only">Puntuar compañeros</h1>
       <p className="text-2xl">
-        Sos <strong className="font-black">{nombreConInvitado(soy.nombre, soy.invitado)}</strong> ·{' '}
-        <button
-          type="button"
-          onClick={onCambiar}
-          className="inline-flex min-h-12 items-center rounded-xl px-2 font-bold underline underline-offset-4 active:bg-tiza/15"
-        >
-          Cambiar
-        </button>
+        Sos <strong className="font-black">{nombreConInvitado(soy.nombre, soy.invitado)}</strong>
+        {onCambiar && (
+          <>
+            {' · '}
+            <button
+              type="button"
+              onClick={onCambiar}
+              className="inline-flex min-h-12 items-center rounded-xl px-2 font-bold underline underline-offset-4 active:bg-tiza/15"
+            >
+              Cambiar
+            </button>
+          </>
+        )}
       </p>
       <p className="text-lg opacity-90">Puntuá a los que jugaron. Es anónimo: solo se ve el promedio.</p>
 

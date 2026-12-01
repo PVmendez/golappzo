@@ -9,6 +9,7 @@ import { Inicio } from './pantallas/Inicio'
 import { Juego } from './pantallas/Juego'
 import { Jugadores } from './pantallas/Jugadores'
 import { MiPerfil } from './pantallas/MiPerfil'
+import { NombreJugador } from './pantallas/NombreJugador'
 import { Puntuar } from './pantallas/Puntuar'
 import { Resumen } from './pantallas/Resumen'
 import { Raiz } from './pantallas/Raiz'
@@ -37,6 +38,7 @@ export const rutas: RouteObject[] = [
         ],
       },
       { path: 'yo', element: <MiPerfil /> },
+      { path: 'yo/nombre', element: <NombreJugador /> },
       // US-13: las pantallas de US-12 se reemplazan por "Buscar grupos".
       { path: 'explorar', element: <Navigate to="/grupos" replace /> },
       { path: 'publico/:idPublico', element: <Navigate to="/grupos" replace /> },

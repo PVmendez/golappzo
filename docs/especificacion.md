@@ -1225,7 +1225,7 @@ el código solo frena a los nuevos); unirse por QR; elegir el código a mano; pa
 Reemplaza el vínculo elegido grupo por grupo de US-12. Elegís tu **nombre de jugador** una
 vez (queda en tu cuenta) y la app te vincula sola en cada grupo donde haya un jugador con
 ese nombre. Sin sesión, nada cambia. Las estrellas siguen anónimas. Detalle técnico:
-`docs/plan-us14.md`.
+`docs/arquitectura.md`.
 
 ### Pantallas
 

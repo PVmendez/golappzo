@@ -37,7 +37,7 @@ import { elegirSoy, soyEn } from './soy'
 
 const CLAVE_SESION = 'golappzo:sesion'
 const CLIENT_ID = '1234567890-prueba.apps.googleusercontent.com'
-const JUAN = { id: '110248495921238986420', nombre: 'Juan Pérez', foto: 'https://lh3.googleusercontent.com/a/juan' }
+const JUAN = { id: '110248495921238986420', nombre: 'Juan Pérez', foto: 'https://lh3.googleusercontent.com/a/juan', nombreJugador: null }
 const JUEVES = 'JuevesJuevesJueves1234'
 const OFICINA = 'OficinaOficinaOficina1'
 const ID_JUAN: Id = '00000000-0000-4000-8000-000000000001'

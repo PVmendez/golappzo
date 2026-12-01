@@ -184,7 +184,8 @@ La cuenta es opcional: todo lo de antes sigue andando sin ella (el link del grup
 - **Sesión**: token de 32 bytes aleatorios (base64url) en la cookie `golappzo_sesion`
   (`HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`, 30 días). D1 guarda solo su
   SHA-256 hex. Al entrar se borran las sesiones vencidas de esa cuenta.
-- **CSRF**: los POST/PUT/DELETE que usan la cookie (`/api/sesion`, `.../vinculo`) responden 403
+- **CSRF**: los POST/PUT/DELETE que usan la cookie (`/api/sesion`, `.../vinculo`, y desde US-14
+  `/api/yo/nombre`, `.../yo`, `.../yo/sumarme`) responden 403
   si viene `Origin` de otro host; los que tienen cuerpo exigen `content-type: application/json`
   (415), que un formulario de otro sitio no puede mandar.
 - **Vínculo**: una cuenta tiene un jugador por grupo y un jugador una sola cuenta; los invitados
@@ -220,6 +221,32 @@ No se encola nada: entrar, salir, vincular, desvincular y "Grupo público" neces
 | `useInfoGrupo(grupoId)` → `{ publico, idPublico, codigo, vinculados } \| undefined` | De `infoGrupos` (último GET o último cambio desde este celular) |
 
 Errores: `SinConexionError`, `JugadorVinculadoError`, `CuentaError` (`status`).
+
+## Tu jugador es uno solo para todos los grupos (US-14)
+
+- La identidad global es la cuenta: `usuarios.nombre_jugador` (0007) es tu nombre de jugador,
+  null hasta que lo confirmás (`PUT /api/yo/nombre`). Volver a entrar con Google no lo pisa.
+  Cambiarlo no renombra jugadores ni toca vínculos ya hechos.
+- Los datos del partido siguen apuntando a `jugadores` de cada grupo; `vinculos` sigue siendo
+  el puente, pero ahora lo crea la app sola: al abrir un grupo con sesión, `POST
+  /api/grupos/:grupoId/yo` vincula si hay **un solo** habitual sin vínculo cuyo nombre
+  normalizado (`normalizarNombre` de `shared/nombres.ts`: sin mayúsculas, acentos ni espacios
+  de más; la ñ cuenta) es igual a tu nombre de jugador (si es null, se usa el nombre de pila de
+  Google). Nunca crea jugadores; para eso está `.../yo/sumarme`.
+- **Nadie se hace pasar por vos**: en `/sync`, una puntuación cuyo `deJugadorId` está en
+  `vinculos` solo vale si el pedido trae la cookie de esa cuenta; si no, se descarta en
+  silencio. El `de` se usa para validar y no se guarda.
+- Sin señal no se consulta ni se crea el vínculo (no se encola): queda el último conocido.
+
+### En el celular (`src/datos/jugadorGlobal.ts`)
+
+| Función | Qué hace |
+|---|---|
+| `confirmarNombreJugador(nombre)` → `string` | `PUT /api/yo/nombre`; con 200 actualiza `sesionActual().usuario.nombreJugador`. Errores: `SinConexionError`, `CuentaError` |
+| `entrarComoYo(grupoId)` → `ResultadoYo` | `POST .../yo`. Manda `{}` o `{ autoVincular: false }` si en este celular se tocó `desvincular(grupoId)` (`localStorage` `golappzo:sinAutoVinculo:<grupoId>`, se limpia al `vincularJugador` o `sumarme`). Con `vinculado`/`auto`: `elegirSoy` + `vinculoEn` + `vinculados` local |
+| `sumarme(grupoId)` → `Id` | `POST .../yo/sumarme`; con 200 `descargarGrupo` (el jugador nuevo llega por el GET), `elegirSoy` y vínculo local. `NombreTomadoError` (409 `nombre_tomado`), `CuentaError(409)` si ya tenías vínculo, `SinConexionError` |
+
+`SinConexionError` se reexporta de `cuenta.ts`. `src/datos/nombres.ts` reexporta `shared/nombres.ts`.
 
 ## Lista de grupos y código (US-13)
 
@@ -267,7 +294,7 @@ que no tenían —los públicos conservan el suyo— y una aproximación en SQL 
 `intentos_codigo` (0005: `clave` PK, `fallos`, `desde`), `jugadores`, `partidos`, `partido_jugadores`, `eventos`,
 `puntuaciones_anonimas` (0004: `id` PK, `partido_id`, `a_jugador_id`, `estrellas` 1–5,
 `actualizado_en`; reemplaza a `puntuaciones` de 0002, cuyas filas se copiaron con un id
-aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `foto`),
+aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `foto`; `nombre_jugador` desde 0007),
 `sesiones` (`token_hash` PK, `usuario_id`, `creada_en`, `vence_en`) y `vinculos`
 (`usuario_id`, `grupo_id`, `jugador_id` UNIQUE, `creado_en`; PK `usuario_id, grupo_id`).
 
@@ -283,6 +310,9 @@ aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `f
 | `POST /api/sesion`                    | Entrar con el ID token de Google                 |
 | `DELETE /api/sesion`                  | Salir                                            |
 | `GET  /api/yo`                        | `RespuestaYo`: perfil y grupos vinculados con números |
+| `PUT  /api/yo/nombre`                 | Nombre de jugador de la cuenta (US-14)           |
+| `POST /api/grupos/:grupoId/yo`        | Vínculo automático al entrar al grupo (US-14)    |
+| `POST /api/grupos/:grupoId/yo/sumarme`| Crear mi jugador en el grupo y vincularlo (US-14)|
 | `PUT  /api/grupos/:grupoId/vinculo`   | Vincular la cuenta con un jugador del grupo      |
 | `DELETE /api/grupos/:grupoId/vinculo` | Desvincular                                      |
 | `PUT  /api/grupos/:grupoId/visibilidad` | Prender/apagar "Grupo público"                 |
@@ -316,7 +346,10 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   grupo o no terminó (vale el `terminado_en` de D1 o, si es nulo, el del mismo lote), alguno no
   está en `partido_jugadores` (D1 o lote), `actualizadoEn > terminadoEn + 24 h`, o el `id` ya
   existe en D1 con otro partido u otro `aJugadorId`. Se guardan en `puntuaciones_anonimas` sin
-  `deJugadorId`; upsert por `id`: gana el `actualizado_en` mayor.
+  `deJugadorId`; upsert por `id`: gana el `actualizado_en` mayor. US-14: también se descartan
+  las de un `deJugadorId` vinculado a una cuenta si el pedido no trae la cookie de esa cuenta.
+- `Usuario` = `{ id, nombre, foto, nombreJugador: string | null }` (US-14), en `/api/sesion` y
+  `/api/yo`.
 - `GET /api/sesion` → 200 `{ usuario: Usuario | null, googleClientId: string | null }`. Una
   cookie inválida o vencida da `usuario: null` (no 401).
 - `POST /api/sesion` `{ credencial }` → 200 `{ usuario }` + `Set-Cookie`; 400 sin credencial;
@@ -332,6 +365,22 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
   401 sin sesión; 403 otro origen; 404 grupo o jugador inexistente o de otro grupo; 409
   `{ error: 'jugador_vinculado' }` si es de otra cuenta; 415 sin JSON.
 - `DELETE /api/grupos/:grupoId/vinculo` → 200 `{ ok: true }` (idempotente); 401 sin sesión.
+- `PUT /api/yo/nombre` `{ nombreJugador }` → 200 `{ nombreJugador }` (recortado y con espacios
+  simples, 1 a 24 caracteres); 400 vacío, largo o cuerpo inválido; 401 sin sesión; 403 otro
+  origen; 415 sin JSON.
+- `POST /api/grupos/:grupoId/yo` `{}` o `{ autoVincular: false }` (otra cosa → 400) → 200
+  `ResultadoYo`: `{ estado: 'vinculado', jugadorId }` si ya tenías vínculo; `{ estado: 'auto',
+  jugadorId }` si un único habitual sin vínculo tiene tu nombre normalizado (lo vincula);
+  `{ estado: 'elegir', candidatos: { jugadorId, nombre }[] }` si hay varios, o uno con
+  `autoVincular: false` (no vincula); `{ estado: 'nuevo' }` si ninguno (no vincula ni crea).
+  Invitados y jugadores vinculados a otra cuenta no son candidatos. 401 sin sesión; 403 otro
+  origen; 404 grupo inexistente; 415 sin JSON.
+- `POST /api/grupos/:grupoId/yo/sumarme` `{}` → 200 `{ jugadorId }`: crea un habitual con tu
+  nombre de jugador (UUID v4 generado en el Worker, `creado_en` = ahora) y lo vincula en un solo
+  `db.batch()`; el celular lo baja con el GET del grupo. Si ya hay un habitual libre con ese
+  nombre, lo vincula a él (no duplica). 409 `{ error: 'ya_vinculado' }` si ya tenés vínculo en
+  el grupo; 409 `{ error: 'nombre_tomado' }` si el nombre es de un jugador vinculado a otra
+  cuenta o de un invitado; 400 cuerpo distinto de `{}`; 401; 403; 404; 415.
 - `PUT /api/grupos/:grupoId/visibilidad` `{ publico: boolean }` → sin sesión (el link es la
   llave). 200 `{ publico, idPublico }`; 400 cuerpo inválido; 404 grupo inexistente; 415.
 - `POST /api/grupos/:grupoId/codigo` `{}` → sin sesión (el link es la llave). 200 `{ codigo }`
