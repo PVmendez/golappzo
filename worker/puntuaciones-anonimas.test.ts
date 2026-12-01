@@ -101,35 +101,36 @@ describe('esquema: la base no tiene quién puntuó (US-12, caso borde 19)', () =
 describe('POST /sync con puntuaciones anónimas (US-12)', () => {
   it('las estrellas siguen siendo anónimas: la nube guarda las estrellas sin guardar quién las dio', async () => {
     // Dado que entré con Google y vinculé mi jugador (Juan)
-    // Cuando puntúo a mis compañeros
-    const aPedro = pu('Juan', 'Pedro', 4)
-    const aNico = pu('Juan', 'Nico', 2)
-    const res = await subirLote(nube, g.grupo.id, lote([aPedro, aNico]))
+    // Cuando puntúo a mi compañero (y en el mismo lote Nico puntúa al suyo)
+    const aTincho = pu('Juan', 'Tincho', 4)
+    const aPedro = pu('Nico', 'Pedro', 2)
+    const res = await subirLote(nube, g.grupo.id, lote([aTincho, aPedro]))
     // Entonces la nube guarda las estrellas sin guardar quién las dio
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id)).toEqual(
       [
-        { id: aPedro.id, a_jugador_id: g.id('Pedro'), estrellas: 4, actualizado_en: aPedro.actualizadoEn },
-        { id: aNico.id, a_jugador_id: g.id('Nico'), estrellas: 2, actualizado_en: aNico.actualizadoEn },
+        { id: aTincho.id, a_jugador_id: g.id('Tincho'), estrellas: 4, actualizado_en: aTincho.actualizadoEn },
+        { id: aPedro.id, a_jugador_id: g.id('Pedro'), estrellas: 2, actualizado_en: aPedro.actualizadoEn },
       ].sort((x, y) => x.a_jugador_id.localeCompare(y.a_jugador_id)),
     )
     const todo = JSON.stringify(nube.d1.sqlite.prepare('SELECT * FROM puntuaciones_anonimas').all())
     expect(todo).not.toContain(g.id('Juan'))
+    expect(todo).not.toContain(g.id('Nico'))
   })
 
   it('cambiar una estrella deja una sola puntuación (mismo id) y gana la más reciente', async () => {
-    const primera = pu('Juan', 'Pedro', 4)
+    const primera = pu('Juan', 'Tincho', 4)
     await subirLote(nube, g.grupo.id, lote([primera]))
     await subirLote(nube, g.grupo.id, lote([{ ...primera, estrellas: 2, actualizadoEn: primera.actualizadoEn + HORA }]))
     // Una más vieja que llega tarde no pisa
     await subirLote(nube, g.grupo.id, lote([{ ...primera, estrellas: 5, actualizadoEn: primera.actualizadoEn + 1 }]))
     expect(puntuacionesEnLaNube(nube, p1().id)).toEqual([
-      { id: primera.id, a_jugador_id: g.id('Pedro'), estrellas: 2, actualizado_en: primera.actualizadoEn + HORA },
+      { id: primera.id, a_jugador_id: g.id('Tincho'), estrellas: 2, actualizado_en: primera.actualizadoEn + HORA },
     ])
   })
 
   it('mandar el mismo lote dos veces no duplica', async () => {
-    const tres = lote([pu('Juan', 'Pedro', 4), pu('Juan', 'Nico', 2), pu('Juan', 'Tincho', 5)])
+    const tres = lote([pu('Juan', 'Tincho', 4), pu('Tincho', 'Juan', 2), pu('Nico', 'Pedro', 5)])
     expect((await subirLote(nube, g.grupo.id, tres)).status).toBe(200)
     expect((await subirLote(nube, g.grupo.id, tres)).status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id)).toHaveLength(3)
@@ -139,14 +140,14 @@ describe('POST /sync con puntuaciones anónimas (US-12)', () => {
     // Fede es del grupo pero no jugó
     const fede = { id: crypto.randomUUID(), grupoId: g.grupo.id, nombre: 'Fede', invitado: false, creadoEn: g.grupo.creadoEn + 100 }
     await subirLote(nube, g.grupo.id, { jugadores: [fede], partidos: [], partidoJugadores: [], eventos: [] })
-    const valida = pu('Juan', 'Pedro', 4)
+    const valida = pu('Juan', 'Tincho', 4)
     const res = await subirLote(
       nube,
       g.grupo.id,
       lote([
         pu('Juan', 'Juan', 5),
-        { ...pu('Juan', 'Pedro', 3), deJugadorId: fede.id },
-        { ...pu('Juan', 'Pedro', 3), aJugadorId: fede.id },
+        { ...pu('Juan', 'Tincho', 3), deJugadorId: fede.id },
+        { ...pu('Juan', 'Tincho', 3), aJugadorId: fede.id },
         valida,
       ]),
     )
@@ -155,7 +156,7 @@ describe('POST /sync con puntuaciones anónimas (US-12)', () => {
   })
 
   it('un id que ya existe con otro partido o con otro jugador se descarta', async () => {
-    const original = pu('Juan', 'Pedro', 4)
+    const original = pu('Juan', 'Tincho', 4)
     await subirLote(nube, g.grupo.id, lote([original]))
     // Mismo id, otro "a"
     await subirLote(nube, g.grupo.id, lote([{ ...original, aJugadorId: g.id('Nico'), estrellas: 1, actualizadoEn: original.actualizadoEn + HORA }]))
@@ -166,14 +167,14 @@ describe('POST /sync con puntuaciones anónimas (US-12)', () => {
       lote([{ ...original, partidoId: p2().id, estrellas: 1, actualizadoEn: p2().terminadoEn! + HORA }]),
     )
     expect(puntuacionesEnLaNube(nube, p1().id)).toEqual([
-      { id: original.id, a_jugador_id: g.id('Pedro'), estrellas: 4, actualizado_en: original.actualizadoEn },
+      { id: original.id, a_jugador_id: g.id('Tincho'), estrellas: 4, actualizado_en: original.actualizadoEn },
     ])
     expect(puntuacionesEnLaNube(nube, p2().id)).toEqual([])
   })
 
   it('puntuaciones sin id (clientes viejos) se descartan en silencio y el resto del lote se escribe', async () => {
-    const { id: _, ...sinId } = pu('Juan', 'Pedro', 4)
-    const conId = pu('Nico', 'Tincho', 3)
+    const { id: _, ...sinId } = pu('Juan', 'Tincho', 4)
+    const conId = pu('Nico', 'Pedro', 3)
     const fede = { id: crypto.randomUUID(), grupoId: g.grupo.id, nombre: 'Fede', invitado: false, creadoEn: g.grupo.creadoEn + 100 }
     const res = await subirLote(nube, g.grupo.id, { ...lote([sinId, conId]), jugadores: [fede] })
     expect(res.status).toBe(200)
@@ -182,35 +183,44 @@ describe('POST /sync con puntuaciones anónimas (US-12)', () => {
     expect(nombres).toContain('Fede')
   })
 
-  it('tope: un jugador no recibe más de (jugadores del partido − 1) puntuaciones nuevas; cambiar una existente siempre pasa', async () => {
-    // P1 tiene 4 jugadores: Juan puede recibir como mucho 3 puntuaciones
-    const primeras = [pu('Pedro', 'Juan', 4), pu('Nico', 'Juan', 5), pu('Tincho', 'Juan', 3)]
+  it('tope: un jugador no recibe más de (jugadores de su equipo − 1) puntuaciones nuevas; cambiar una existente siempre pasa', async () => {
+    // En P1 el Equipo A es Juan y Tincho: Juan puede recibir como mucho 1 puntuación
+    const primeras = [pu('Tincho', 'Juan', 4)]
     expect((await subirLote(nube, g.grupo.id, lote(primeras))).status).toBe(200)
     // Un celular reinstalado (o alguien con el link) manda ids nuevos para el mismo "a"
-    const extras = [pu('Pedro', 'Juan', 1), pu('Nico', 'Juan', 1)]
+    const extras = [pu('Tincho', 'Juan', 1), pu('Tincho', 'Juan', 1)]
     expect((await subirLote(nube, g.grupo.id, lote(extras))).status).toBe(200)
-    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Juan'))).toHaveLength(3)
+    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Juan'))).toHaveLength(1)
     expect(puntuacionesEnLaNube(nube, p1().id).map((f) => f.id)).not.toEqual(expect.arrayContaining([extras[0].id]))
     // Cambiar una que ya existe sigue andando
     const cambio = { ...primeras[0], estrellas: 2, actualizadoEn: primeras[0].actualizadoEn + HORA }
     expect((await subirLote(nube, g.grupo.id, lote([cambio]))).status).toBe(200)
     expect(puntuacionesEnLaNube(nube, p1().id).find((f) => f.id === cambio.id)?.estrellas).toBe(2)
-    // Y el tope cuenta también dentro de un mismo lote (a Pedro: 4 nuevas, entran 3)
-    const aPedro = ['Juan', 'Nico', 'Tincho', 'Juan'].map((de) => pu(de, 'Pedro', 4))
+    // Y el tope cuenta también dentro de un mismo lote (a Pedro: 3 nuevas de Nico, entra 1)
+    const aPedro = [1, 2, 3].map((n) => pu('Nico', 'Pedro', n))
     expect((await subirLote(nube, g.grupo.id, lote(aPedro))).status).toBe(200)
-    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Pedro'))).toHaveLength(3)
+    expect(puntuacionesEnLaNube(nube, p1().id).filter((f) => f.a_jugador_id === g.id('Pedro'))).toHaveLength(1)
+  })
+
+  it('solo a tu equipo: al rival se descarta aunque el resto del lote valga', async () => {
+    // Juan y Tincho (A) contra Pedro y Nico (B)
+    const valida = pu('Juan', 'Tincho', 4)
+    const res = await subirLote(nube, g.grupo.id, lote([pu('Juan', 'Pedro', 1), pu('Nico', 'Juan', 1), valida]))
+    expect(res.status).toBe(200)
+    expect(puntuacionesEnLaNube(nube, p1().id).map((f) => f.id)).toEqual([valida.id])
   })
 
   it('un id con caracteres raros es un lote inválido (400)', async () => {
-    const res = await subirLote(nube, g.grupo.id, lote([{ ...pu('Juan', 'Pedro', 4), id: 'no vale; DROP' }]))
+    const res = await subirLote(nube, g.grupo.id, lote([{ ...pu('Juan', 'Tincho', 4), id: 'no vale; DROP' }]))
     expect(res.status).toBe(400)
   })
 
   it('los agregados del GET salen de la tabla nueva y siguen sin decir quién puntuó', async () => {
-    await subirLote(nube, g.grupo.id, lote([pu('Pedro', 'Juan', 4), pu('Nico', 'Juan', 5), pu('Juan', 'Pedro', 3)]))
+    await subirLote(nube, g.grupo.id, lote([pu('Tincho', 'Juan', 4), pu('Nico', 'Pedro', 5), pu('Juan', 'Tincho', 3)]))
     expect(await estrellasDelGet()).toEqual({
-      [g.id('Juan')]: { cantidad: 2, suma: 9 },
-      [g.id('Pedro')]: { cantidad: 1, suma: 3 },
+      [g.id('Juan')]: { cantidad: 1, suma: 4 },
+      [g.id('Pedro')]: { cantidad: 1, suma: 5 },
+      [g.id('Tincho')]: { cantidad: 1, suma: 3 },
     })
     const texto = await (await nube.fetch(`https://x/api/grupos/${g.grupo.id}`)).text()
     expect(texto).not.toMatch(/deJugadorId|de_jugador_id|puntuaciones/)

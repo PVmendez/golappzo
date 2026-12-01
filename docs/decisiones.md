@@ -138,3 +138,7 @@ tomadas por el equipo de agentes para no frenar el desarrollo. Pablo las revisa 
 
 - [US-14, riesgo aceptado] Si alguien con jugador vinculado puntúa y la subida sale sin su sesión (tocó "Salir" con cosas sin subir o se le venció), la nube descarta esas estrellas sin avisar. Motivo: es la regla que impide puntuar a nombre de otro; el caso es raro.
 - [US-14, riesgo aceptado] Si dos cuentas tocan "Sumarme" con el mismo nombre en el mismo instante pueden quedar dos jugadores con ese nombre. Unir duplicados queda para R2.
+
+- [Estrellas solo a tu equipo] Pedido de Pablo (2026-12-01): solo se puede puntuar a compañeros del propio equipo en ese partido, nunca al rival. La pantalla muestra solo "Tu equipo · A/B"; `puntuar()` tira `PuntuacionInvalidaError` y la nube descarta en silencio (200, sin cortar el lote) toda puntuación entre equipos distintos, con los equipos de D1 o del mismo lote. El tope de US-12 pasa a (jugadores de su equipo − 1). Las estrellas siguen anónimas: el `deJugadorId` solo se usa para validar y no se guarda.
+- [Estrellas solo a tu equipo] Quién puntúa: con jugador vinculado a Google, la nube ya exige su cookie (US-14), así que su equipo es el real. Sin cuenta se sigue confiando en el "Soy X" del celular (no hay otra forma de identificar sin cuentas).
+- [Estrellas solo a tu equipo] Las puntuaciones a rivales que ya estaban guardadas no se borran: la tabla no guarda quién puntuó, así que no se puede saber cuáles eran. Solo afecta los partidos ya jugados con la regla vieja.

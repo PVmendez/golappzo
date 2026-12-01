@@ -49,20 +49,27 @@ async function borrarCelular() {
 }
 
 /**
- * Partido de Juan y Tincho (A) contra Pedro y Nico (B), empezado 20:05 y terminado 21:05 en
+ * Partido de Juan, Tincho, Pedro y Nico (A) contra Rulo y Lucho (B), empezado 20:05 y terminado 21:05 en
  * este celular. Fede es del grupo pero no jugó. El reloj (solo Date) queda en `ahora`.
  */
 async function partidoTerminado(ahora = TERMINO + HORA) {
   const grupo = await crearGrupo('Fútbol de los martes')
   const ids: Record<string, Id> = {}
-  for (const nombre of ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede']) ids[nombre] = (await agregarJugador(grupo.id, nombre)).id
+  for (const nombre of ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede', 'Rulo', 'Lucho']) ids[nombre] = (await agregarJugador(grupo.id, nombre)).id
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(EMPEZO)
   const partido = await empezarPartido({
     grupoId: grupo.id,
     formato: 5,
     cambioArqueroMin: 6,
-    equipos: { [ids['Juan']]: 'A', [ids['Tincho']]: 'A', [ids['Pedro']]: 'B', [ids['Nico']]: 'B' },
+    equipos: {
+      [ids['Juan']]: 'A',
+      [ids['Tincho']]: 'A',
+      [ids['Pedro']]: 'A',
+      [ids['Nico']]: 'A',
+      [ids['Rulo']]: 'B',
+      [ids['Lucho']]: 'B',
+    },
   })
   vi.setSystemTime(TERMINO)
   await terminarPartido(partido.id)
@@ -194,6 +201,14 @@ describe('puntuar (US-11)', () => {
     expect(await tablaPuntuaciones().count()).toBe(0)
   })
 
+  it('solo a tu equipo: Juan (A) no puntúa a Rulo (B) ni Rulo a Juan, y no escribe nada', async () => {
+    const { grupo, ids, partido } = await partidoTerminado()
+    await expect(puntuar(partido.id, ids['Juan'], ids['Rulo'], 5)).rejects.toThrow('Solo se puntúa a compañeros de tu equipo.')
+    await expect(puntuar(partido.id, ids['Rulo'], ids['Juan'], 1)).rejects.toBeInstanceOf(PuntuacionInvalidaError)
+    expect(await tablaPuntuaciones().count()).toBe(0)
+    expect(await pendientesDePuntuaciones(grupo.id)).toHaveLength(0)
+  })
+
   it('plazo vencido: 25 h después de terminar no se puede puntuar', async () => {
     // Dado que el partido terminó hace 25 horas
     const { ids, partido } = await partidoTerminado(TERMINO + 25 * HORA)
@@ -207,11 +222,12 @@ describe('puntuar (US-11)', () => {
     const grupo = await crearGrupo('Fútbol de los martes')
     const juan = await agregarJugador(grupo.id, 'Juan')
     const pedro = await agregarJugador(grupo.id, 'Pedro')
+    const rulo = await agregarJugador(grupo.id, 'Rulo')
     const partido = await empezarPartido({
       grupoId: grupo.id,
       formato: 5,
       cambioArqueroMin: 6,
-      equipos: { [juan.id]: 'A', [pedro.id]: 'B' },
+      equipos: { [juan.id]: 'A', [pedro.id]: 'A', [rulo.id]: 'B' },
     })
     await expect(puntuar(partido.id, juan.id, pedro.id, 4)).rejects.toBeInstanceOf(PuntuacionInvalidaError)
   })

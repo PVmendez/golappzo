@@ -491,24 +491,27 @@ describe('Estadísticas del grupo (US-08)', () => {
 describe('Estadísticas con datos de otro celular (US-08, spec 0.3)', () => {
   it('tabla después de 4 fechas: los partidos y las estrellas llegan de la nube', async () => {
     // Dado que otro celular subió las 4 fechas y puntuaciones (este celular no tiene nada)
-    const { d, p4 } = cuatroFechas()
+    const { d, p2, p3, p4 } = cuatroFechas()
     const { grupo, jugadores, partidos, pjs, eventos } = d
     expect((await subirLote(nube, grupo.id, { grupo, jugadores, partidos, partidoJugadores: pjs, eventos })).status).toBe(200)
-    const puntuacion = (de: string, a: string, estrellas: number): Puntuacion => ({
+    // Solo entre compañeros del mismo equipo en cada partido
+    const puntuacion = (de: string, a: string, estrellas: number, p: Partido = p4): Puntuacion => ({
       id: crypto.randomUUID(), // US-12: la nube descarta las puntuaciones sin id
-      partidoId: p4.id,
+      partidoId: p.id,
       deJugadorId: d.ids[de],
       aJugadorId: d.ids[a],
       estrellas,
-      actualizadoEn: p4.terminadoEn! + HORA,
+      actualizadoEn: p.terminadoEn! + HORA,
     })
     const puntuaciones = [
-      puntuacion('Pedro', 'Juan', 4),
-      puntuacion('Nico', 'Juan', 5),
-      puntuacion('Juan', 'Pedro', 3),
-      puntuacion('Tincho', 'Pedro', 3),
-      puntuacion('Lucho', 'Pedro', 4),
+      puntuacion('Tincho', 'Juan', 4),
+      puntuacion('Lucho', 'Juan', 5),
+      puntuacion('Nico', 'Pedro', 3),
+      puntuacion('Juan', 'Pedro', 3, p2),
+      puntuacion('Rulo', 'Pedro', 4, p3),
       puntuacion('Juan', 'Lucho', 4),
+      // Al rival no: la nube la descarta
+      puntuacion('Pedro', 'Juan', 1),
     ]
     const res = await subirLote(nube, grupo.id, { jugadores: [], partidos: [], partidoJugadores: [], eventos: [], puntuaciones })
     expect(res.status).toBe(200)

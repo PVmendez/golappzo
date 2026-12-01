@@ -305,7 +305,7 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
     const porGrupo = Object.fromEntries(yo.grupos.map((g) => [g.grupoId, g]))
     expect(Object.keys(porGrupo).sort()).toEqual([jueves.grupo.id, oficina.grupo.id].sort())
 
-    // Juan en los jueves: P1 y P2 terminados (P3 en curso no cuenta), 2 goles (uno deshecho), 1 asistencia, ★ 4 y 5
+    // Juan en los jueves: P1 y P2 terminados (P3 en curso no cuenta), 2 goles (uno deshecho), 1 asistencia, ★ 4 (de Tincho, su único compañero)
     expect(porGrupo[jueves.grupo.id]).toEqual({
       grupoId: jueves.grupo.id,
       nombre: 'Los del jueves',
@@ -318,7 +318,7 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
       victorias: 2,
       empates: 0,
       derrotas: 0,
-      estrellas: { cantidad: 2, suma: 9 },
+      estrellas: { cantidad: 1, suma: 4 },
     })
     // Tincho en la oficina: 2 PJ, 1 gol, 1 asistencia, sin estrellas
     expect(porGrupo[oficina.grupo.id]).toMatchObject({

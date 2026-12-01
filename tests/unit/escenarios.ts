@@ -92,7 +92,8 @@ export function datosGrupo(grupoId: string, nombre: string, base = new Date(2026
     estrellas,
     actualizadoEn: p1.terminadoEn! + HORA,
   })
-  const puntuaciones = [pu('Pedro', 'Juan', 4), pu('Nico', 'Juan', 5), pu('Juan', 'Pedro', 3)]
+  // Solo entre compañeros de equipo: Juan y Tincho en el A, Pedro y Nico en el B.
+  const puntuaciones = [pu('Tincho', 'Juan', 4), pu('Pedro', 'Nico', 5), pu('Nico', 'Pedro', 3)]
   return { grupo, jugadores, partidos, partidoJugadores, eventos, puntuaciones, id }
 }
 

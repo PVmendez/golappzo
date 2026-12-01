@@ -30,8 +30,8 @@ const TERMINO = EMPEZO + 60 * 60_000
 const HORA = 60 * 60_000
 
 const grupo: Grupo = { id: GRUPO_ID, nombre: 'Fútbol de los martes', creadoEn: EMPEZO - 86_400_000 }
-// Juan y Tincho en el A, Pedro y Nico en el B. Fede es del grupo pero no jugó.
-const nombres = ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede']
+// Juan, Tincho, Pedro y Nico en el A; Rulo y Lucho en el B. Fede es del grupo pero no jugó.
+const nombres = ['Juan', 'Tincho', 'Pedro', 'Nico', 'Fede', 'Rulo', 'Lucho']
 const jugadores: Jugador[] = nombres.map((nombre, i) => ({
   id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
   grupoId: GRUPO_ID,
@@ -55,8 +55,10 @@ const partido = (extra: Partial<Partido> = {}): Partido => ({
 const equipos = (partidoId = PARTIDO_ID): PartidoJugador[] => [
   { partidoId, jugadorId: id('Juan'), equipo: 'A' },
   { partidoId, jugadorId: id('Tincho'), equipo: 'A' },
-  { partidoId, jugadorId: id('Pedro'), equipo: 'B' },
-  { partidoId, jugadorId: id('Nico'), equipo: 'B' },
+  { partidoId, jugadorId: id('Pedro'), equipo: 'A' },
+  { partidoId, jugadorId: id('Nico'), equipo: 'A' },
+  { partidoId, jugadorId: id('Rulo'), equipo: 'B' },
+  { partidoId, jugadorId: id('Lucho'), equipo: 'B' },
 ]
 
 // US-12: el celular genera un id por (partido, de, a) y lo reutiliza al cambiar las estrellas.
@@ -176,6 +178,35 @@ describe('API: POST /sync con puntuaciones (US-11)', () => {
     // Entonces se suben las 3
     expect(res.status).toBe(200)
     expect(puntuacionesEnLaNube(nube, SIN_SENAL_ID).map((f) => f.estrellas).sort()).toEqual([3, 4, 5])
+  })
+
+  it('solo a tu equipo: una puntuación al rival se descarta sin cortar el resto del lote', async () => {
+    // Juan (A) le pone 1 a Rulo (B) y Rulo le pone 1 a Juan; Juan le pone 4 a Pedro (A)
+    const res = await subirLote(
+      nube,
+      GRUPO_ID,
+      lote({ puntuaciones: [puntuacion('Juan', 'Rulo', 1), puntuacion('Rulo', 'Juan', 1), puntuacion('Juan', 'Pedro', 4)] }),
+    )
+    expect(res.status).toBe(200)
+    expect(filas()).toEqual([[id('Pedro'), 4]])
+  })
+
+  it('solo a tu equipo: también si los equipos llegan en el mismo lote que la puntuación', async () => {
+    const NUEVO_ID = '88888888-8888-4888-8888-888888888888'
+    const res = await subirLote(
+      nube,
+      GRUPO_ID,
+      lote({
+        partidos: [partido({ id: NUEVO_ID })],
+        partidoJugadores: equipos(NUEVO_ID),
+        puntuaciones: [
+          puntuacion('Lucho', 'Rulo', 5, { partidoId: NUEVO_ID }),
+          puntuacion('Lucho', 'Juan', 1, { partidoId: NUEVO_ID }),
+        ],
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(puntuacionesEnLaNube(nube, NUEVO_ID).map((f) => [f.a_jugador_id, f.estrellas])).toEqual([[id('Rulo'), 5]])
   })
 
   it('no me puedo puntuar: una puntuación de Juan a Juan se descarta', async () => {

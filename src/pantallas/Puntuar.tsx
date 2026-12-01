@@ -19,7 +19,7 @@ const colorBorde: Record<Equipo, string> = { A: 'border-equipo-a', B: 'border-eq
 
 /**
  * Puntuar compañeros `/g/:grupoId/puntuar/:partidoId` (US-11): "¿Quién sos?" (se recuerda en
- * el celular), después 1 a 5 estrellas por cada uno que jugó (menos uno mismo), que se guardan
+ * el celular), después 1 a 5 estrellas por cada compañero de SU equipo (nunca al rival), que se guardan
  * al tocarlas. Pasadas 24 h desde el final, cerrado. Si el partido sigue en curso, al Juego.
  * US-14: los vinculados a una cuenta no se pueden elegir (salvo el propio); con sesión y vínculo,
  * "Sos Juan" queda fijo.
@@ -181,7 +181,8 @@ function Estrellas({ grupoId, partidoId, soy, jugadores, onCambiar }: PropsEstre
       })
   }
 
-  const otros = jugadores.filter((j) => j.id !== soy.id)
+  // Solo se puntúa a los compañeros del propio equipo en ese partido, nunca al rival.
+  const companeros = jugadores.filter((j) => j.id !== soy.id && j.equipo === soy.equipo)
 
   return (
     <>
@@ -201,33 +202,32 @@ function Estrellas({ grupoId, partidoId, soy, jugadores, onCambiar }: PropsEstre
           </>
         )}
       </p>
-      <p className="text-lg opacity-90">Puntuá a los que jugaron. Es anónimo: solo se ve el promedio.</p>
+      <p className="text-lg opacity-90">Puntuá a tus compañeros de equipo. Es anónimo: solo se ve el promedio.</p>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        {(['A', 'B'] as const).map((equipo) => {
-          const delEquipo = otros.filter((j) => j.equipo === equipo)
-          if (delEquipo.length === 0) return null
-          return (
-            <section
-              key={equipo}
-              aria-label={`Equipo ${equipo}`}
-              className={`flex flex-col gap-3 border-t-4 bg-panel/80 p-4 ${colorBorde[equipo]}`}
-            >
-              <h2 aria-hidden="true" className={`titular text-[1.75rem] ${colorTexto[equipo]}`}>
-                Equipo {equipo}
-              </h2>
-              {delEquipo.map((j) => (
-                <FilaEstrellas
-                  key={j.id}
-                  nombre={nombreConInvitado(j.nombre, j.invitado)}
-                  valor={dadas[j.id] ?? 0}
-                  onElegir={(n) => tocar(j.id, n)}
-                />
-              ))}
-            </section>
-          )
-        })}
-      </div>
+      {companeros.length === 0 ? (
+        <p role="status" className="text-xl">
+          No tuviste compañeros en este partido.
+        </p>
+      ) : (
+        <section
+          aria-label={`Equipo ${soy.equipo}`}
+          className={`flex flex-col gap-3 border-t-4 bg-panel/80 p-4 ${colorBorde[soy.equipo]}`}
+        >
+          <h2 aria-hidden="true" className={`titular text-[1.75rem] ${colorTexto[soy.equipo]}`}>
+            Tu equipo · {soy.equipo}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {companeros.map((j) => (
+              <FilaEstrellas
+                key={j.id}
+                nombre={nombreConInvitado(j.nombre, j.invitado)}
+                valor={dadas[j.id] ?? 0}
+                onElegir={(n) => tocar(j.id, n)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-gradient-to-t from-noche via-noche/95 to-noche/0 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <p aria-live="polite" className="min-h-7 text-center text-xl font-bold">
