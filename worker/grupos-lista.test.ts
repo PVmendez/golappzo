@@ -19,6 +19,7 @@
 //   dev local) tiene que andar igual.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import worker from './index'
+import { claveIp, MAX_FALLOS_GRUPO } from './rutas/lista'
 import { crearD1EnMemoria, migracionesDesde, type D1Memoria } from '../tests/unit/d1-memoria'
 import { datosGrupo, sembrarGrupo, sembrarGrupoVacio, type GrupoSembrado } from '../tests/unit/escenarios'
 import { pedir } from '../tests/unit/google'
@@ -146,6 +147,15 @@ describe('código del grupo (US-13)', () => {
     expect(sinJson.status).toBe(415)
     expect((await cambiarCodigo(martes.grupo.id, { origin: 'https://malo.example' })).status).toBe(403)
     expect((await pedir(nube, 'GET', `/api/grupos/${martes.grupo.id}/codigo`)).status).toBe(405)
+  })
+
+  it('cambiar la visibilidad desde otro sitio da 403 (CSRF) y no cambia nada', async () => {
+    const res = await pedir(nube, 'PUT', `/api/grupos/${martes.grupo.id}/visibilidad`, {
+      cuerpo: { publico: true },
+      headers: { origin: 'https://malo.example' },
+    })
+    expect(res.status).toBe(403)
+    expect(nube.d1.sqlite.prepare('SELECT publico FROM grupos WHERE id = ?').get(martes.grupo.id)).toMatchObject({ publico: 0 })
   })
 
   it('el link /g/:grupoId sigue entrando sin código, sea público o privado (caso borde 19)', async () => {
@@ -337,6 +347,76 @@ describe('POST /api/grupos-lista/:idPublico/entrar (US-13)', () => {
     for (let i = 0; i < 5; i++) expect((await entrar(idPublico, malo)).status).toBe(403)
     // Y recién el sexto fallo seguido bloquea
     expect((await entrar(idPublico, malo)).status).toBe(429)
+  })
+
+  it('IPv6: el bloqueo es por prefijo /64, no por IP (rotar dentro de la /64 no sirve)', async () => {
+    const idPublico = await idPublicoDe(martes.grupo.id)
+    const codigo = await codigoDe(martes.grupo.id)
+    const malo = otroCodigo(codigo)
+    // Dado que fallé 5 veces desde 5 IPs distintas de la misma /64, escritas de formas distintas
+    const misma64 = ['2001:db8:1:2::1', '2001:0DB8:0001:0002::ffff', '2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:db8:1:2:0::9', '2001:db8:1:2::1%eth0']
+    for (const ip of misma64) expect((await entrar(idPublico, malo, ip)).status).toBe(403)
+    // Cuando pruebo desde otra IP de esa /64, aun con el código correcto, me frena
+    expect((await entrar(idPublico, codigo, '2001:db8:1:2:1234::5678')).status).toBe(429)
+    // Y desde otra /64 entro
+    expect((await entrar(idPublico, codigo, '2001:db8:1:3::1')).status).toBe(200)
+  })
+
+  it('claveIp: IPv4 entera, IPv6 al prefijo /64 normalizado, IPv4 mapeada como IPv4', () => {
+    expect(claveIp('203.0.113.7')).toBe('203.0.113.7')
+    expect(claveIp('')).toBe('')
+    expect(claveIp('2001:db8:1:2::1')).toBe('2001:db8:1:2::/64')
+    expect(claveIp('2001:0DB8:0001:0002:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64')
+    expect(claveIp('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(claveIp('::1')).toBe('0:0:0:0::/64')
+    expect(claveIp('fe80::1%eth0')).toBe('fe80:0:0:0::/64')
+    expect(claveIp('::ffff:203.0.113.7')).toBe('203.0.113.7')
+    expect(claveIp('2001:db8:1:2:3:4:1.2.3.4')).toBe('2001:db8:1:2::/64')
+  })
+
+  it(`el grupo se bloquea con más de ${MAX_FALLOS_GRUPO} intentos en 15 min sumando todas las IPs`, async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 1, 21, 0))
+    const idPublico = await idPublicoDe(martes.grupo.id)
+    const codigo = await codigoDe(martes.grupo.id)
+    const malo = otroCodigo(codigo)
+    const inicio = Date.now()
+    // Dado que 50 IPs distintas fallaron una vez cada una (ninguna pasa su tope de 5)
+    for (let i = 0; i < MAX_FALLOS_GRUPO; i++) expect((await entrar(idPublico, malo, `198.51.100.${i + 1}`)).status).toBe(403)
+    // Cuando una IP nueva prueba, aun con el código correcto, la nube la frena
+    vi.setSystemTime(inicio + 3 * MIN)
+    const res = await entrar(idPublico, codigo, '192.0.2.200')
+    expect(res.status).toBe(429)
+    const cuerpo = (await res.json()) as Json
+    expect(cuerpo).toEqual({ error: 'demasiados_intentos', reintentarEn: inicio + 15 * MIN })
+    // Y otro grupo privado no está afectado
+    await sembrarGrupoVacio(nube, 'OficinaOficinaOficina1', 'Fútbol de la oficina')
+    expect((await entrar(await idPublicoDe('OficinaOficinaOficina1'), await codigoDe('OficinaOficinaOficina1'), '192.0.2.200')).status).toBe(200)
+    // Y el link sigue entrando
+    expect((await pedir(nube, 'GET', `/api/grupos/${martes.grupo.id}`)).status).toBe(200)
+    // Cuando vence la ventana, el código correcto entra
+    vi.setSystemTime(inicio + 15 * MIN + 1)
+    expect((await entrar(idPublico, codigo, '192.0.2.200')).status).toBe(200)
+  })
+
+  it('un privado sin código (viejo) lo recibe al primer intento de entrar: cuenta el intento y queda el mismo que muestra el GET', async () => {
+    nube.d1.sqlite.prepare('UPDATE grupos SET codigo = NULL WHERE id = ?').run(martes.grupo.id)
+    const idPublico = await idPublicoDe(martes.grupo.id)
+    // GET ya lo habría generado: lo vuelvo a borrar para simular que nadie abrió el link
+    nube.d1.sqlite.prepare('UPDATE grupos SET codigo = NULL WHERE id = ?').run(martes.grupo.id)
+    // Cuando alguien prueba un código desde la lista
+    const res = await entrar(idPublico, 'ZZZZZZ')
+    // Entonces el grupo queda con código guardado, y el intento se cuenta
+    const fila = nube.d1.sqlite.prepare('SELECT codigo FROM grupos WHERE id = ?').get(martes.grupo.id) as { codigo: string | null }
+    expect(fila.codigo).toMatch(CODIGO)
+    expect(res.status).toBe(fila.codigo === 'ZZZZZZ' ? 200 : 403)
+    const intentos = nube.d1.sqlite.prepare('SELECT fallos FROM intentos_codigo WHERE clave = ?').get(`${IP}|${idPublico}`) as
+      | { fallos: number }
+      | undefined
+    if (fila.codigo !== 'ZZZZZZ') expect(intentos?.fallos).toBe(1)
+    // Y el GET muestra ese mismo código, que entra
+    expect(await codigoDe(martes.grupo.id)).toBe(fila.codigo)
+    expect((await entrar(idPublico, fila.codigo as string)).status).toBe(200)
   })
 
   it('sin CF-Connecting-IP (dev local) anda igual', async () => {

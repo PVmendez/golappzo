@@ -100,16 +100,14 @@ export function Hub() {
 }
 
 /**
- * true si esta pantalla es la primera de la app (recién abierta en este link, o redirigida
- * desde `/` con `state.retomar`). Después de decidir una vez, la entrada del historial se
- * reemplaza para que volver atrás desde el Juego no vuelva a redirigir.
+ * true si esta pantalla es la primera de la app (recién abierta en este link). Después de
+ * decidir una vez, la entrada del historial se reemplaza para que volver atrás desde el Juego
+ * no vuelva a redirigir.
  */
 function useAlAbrirLaApp(retomar: boolean | undefined) {
   const location = useLocation()
   const navigate = useNavigate()
-  const [activo, setActivo] = useState(
-    () => location.key === 'default' || (location.state as { retomar?: boolean } | null)?.retomar === true,
-  )
+  const [activo, setActivo] = useState(() => location.key === 'default')
   useEffect(() => {
     if (!activo || retomar !== false) return
     setActivo(false)

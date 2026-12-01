@@ -232,13 +232,16 @@ de US-12 (`/api/publicos`, `/api/publicos/:id`) se quitó: da 404.
   generado con `nuevoCodigoGrupo()` (`shared/ids.ts`, `crypto.getRandomValues` sin sesgo). El
   grupo nace con código, `id_publico` y `nombre_busqueda` al crearse por sync. Los grupos
   anteriores a 0005 reciben el código (y se les recalcula `nombre_busqueda`) en el primer
-  `GET /api/grupos/:grupoId`. Se compara con `normalizarCodigo()` (sin espacios, mayúsculas) y
+  `GET /api/grupos/:grupoId` o en el primer intento de entrar con código. Se compara con `normalizarCodigo()` (sin espacios, mayúsculas) y
   sin cortar en el primer carácter distinto. Quien tiene el link lo ve y lo puede cambiar.
-- **Bloqueo**: `intentos_codigo (clave = '<CF-Connecting-IP>|<idPublico>', fallos, desde)`.
-  Cada intento con código a un privado se cuenta ANTES de comparar, en un solo upsert con
-  `RETURNING` (pedidos en paralelo no pasan el tope). Con más de 5 intentos desde `desde`
-  (ventana fija de 15 min que empieza con el primer fallo) → 429 con `reintentarEn = desde +
-  15 min`, aunque el código sea correcto. Un acierto borra la fila; las vencidas se borran en
+- **Bloqueo**: `intentos_codigo (clave, fallos, desde)` con dos claves por intento:
+  `'<ip>|<idPublico>'` (`ip` = `CF-Connecting-IP` en IPv4; en IPv6 el prefijo /64 normalizado,
+  `claveIp()` en `worker/rutas/lista.ts`) y `'*|<idPublico>'` (todo el grupo). Cada intento con
+  código a un privado suma en las dos ANTES de comparar, con upserts con `RETURNING` en un solo
+  `db.batch()` (pedidos en paralelo no pasan el tope). Con más de 5 intentos de la IP o más de 50
+  del grupo desde `desde` (ventana fija de 15 min que empieza con el primer fallo) → 429 con
+  `reintentarEn = desde + 15 min` (el mayor si pasan los dos), aunque el código sea correcto. Un
+  acierto borra la fila de esa IP, no la del grupo; las vencidas se borran en
   cada intento. Sin `CF-Connecting-IP` (dev local) la IP es `''`. Entrar a un privado sin
   código da 403 y no cuenta.
 

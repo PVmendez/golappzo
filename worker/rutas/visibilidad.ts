@@ -5,10 +5,11 @@ import { normalizarBusqueda } from '../../shared/busqueda'
 import { nuevoIdGrupo } from '../../shared/ids'
 import type { RespuestaVisibilidad } from '../../shared/tipos'
 import { esIdGrupo } from '../../shared/validacion'
-import { error, esJson, esObjeto, json, leerJson } from '../http'
+import { error, esJson, esObjeto, json, leerJson, mismoOrigen } from '../http'
 
 /** No pide sesión: quien tiene el link del grupo puede cambiarlo (el link es la llave). */
 export async function cambiarVisibilidad(db: D1Database, grupoId: string, request: Request): Promise<Response> {
+  if (!mismoOrigen(request)) return error(403, 'origen no permitido')
   if (!esJson(request)) return error(415, 'el cuerpo debe ser application/json')
   if (!esIdGrupo(grupoId)) return error(404, 'grupo no encontrado')
   const cuerpo = await leerJson(request, 1024)
