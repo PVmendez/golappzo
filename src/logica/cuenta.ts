@@ -83,3 +83,9 @@ export function ordenarPorUso<G extends { grupoId: string; nombre: string }>(
     return a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' })
   })
 }
+
+/** "Hola, Juan. Buscá tu grupo…": Inicio con sesión de Google y sin grupos en el celular. */
+export function textoBienvenidaSinGrupos(nombre: string): string {
+  return `Hola, ${nombreDePila(nombre)}. Buscá tu grupo y elegí tu jugador para ver tus estadísticas.`
+}
+

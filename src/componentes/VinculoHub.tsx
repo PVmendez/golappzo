@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useSesion, useYo } from '../datos/cuenta'
+import { useSesion } from '../datos/cuenta'
+import { usePerfil } from '../hooks/useCuenta'
 import { ocultarVincular, vincularOculto } from '../logica/ahoraNo'
 import { botonPrincipal, linkTexto } from './estilos'
 
@@ -10,8 +11,9 @@ import { botonPrincipal, linkTexto } from './estilos'
  */
 export function VinculoHub({ grupoId }: { grupoId: string }) {
   const { usuario } = useSesion()
-  // useYo pide el perfil al montar; mientras no hay nada bajado no se muestra nada (sin parpadeo).
-  const yo = useYo()
+  // Mientras el perfil se pide no se muestra nada (sin parpadeo). Si no se pudo bajar (celular
+  // nuevo con la nube caída) usePerfil da la sesión sin vínculos y la tarjeta se ve igual.
+  const yo = usePerfil(Boolean(usuario))
   const [oculto, setOculto] = useState(() => vincularOculto(grupoId))
 
   if (!usuario || !yo) return null
