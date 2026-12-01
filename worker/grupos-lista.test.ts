@@ -1,6 +1,6 @@
 // US-13 (#21) Lista de todos los grupos y código para los privados. Worker real + D1 en memoria.
 //
-// Interfaz que asumen estos tests (docs/plan-us13.md, docs/especificacion.md US-13):
+// Interfaz que asumen estos tests (docs/arquitectura.md, docs/especificacion.md US-13):
 // - GET /api/grupos/:grupoId suma `codigo` (6 caracteres de 23456789ABCDEFGHJKMNPQRSTUVWXYZ) e
 //   `idPublico` (22 base62, siempre). El código lo genera el Worker al crear el grupo por sync o,
 //   si falta, en el primer GET (lazy) y queda guardado.

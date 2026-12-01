@@ -41,3 +41,25 @@ export async function compartirLink(
     return 'error'
   }
 }
+
+/** Comparte un texto suelto (Web Share) o, si no hay, lo copia al portapapeles (US-13: código del grupo). */
+export async function compartirTexto(
+  datos: { title: string; text: string },
+  nav: NavegadorCompartir = navigator as NavegadorCompartir,
+): Promise<ResultadoCompartir> {
+  if (typeof nav.share === 'function') {
+    try {
+      await nav.share(datos)
+      return 'compartido'
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelado'
+    }
+  }
+  try {
+    if (!nav.clipboard) return 'error'
+    await nav.clipboard.writeText(datos.text)
+    return 'copiado'
+  } catch {
+    return 'error'
+  }
+}

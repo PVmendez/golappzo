@@ -1119,7 +1119,7 @@ de solo lectura se quita. El link del grupo sigue funcionando igual.
   `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, lo genera el Worker al crear el grupo por sync o, si
   falta, al primer GET); `id_publico` para todos los grupos; tabla `intentos_codigo`
   (5 fallos en 15 min por IP y grupo → bloqueo; un acierto la borra). Detalle en
-  `docs/plan-us13.md` y `docs/arquitectura.md`.
+  `docs/arquitectura.md` y `docs/arquitectura.md`.
 - **API**: `GET /api/grupos/:grupoId` suma `codigo` e `idPublico`;
   `POST /api/grupos/:grupoId/codigo` → `{ codigo }`; `GET /api/grupos-lista?q=` →
   `{ idPublico, nombre, publico, jugadores, partidos, ultimoPartidoEn }` (nunca id secreto

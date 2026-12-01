@@ -85,10 +85,10 @@ export function Hub() {
             </p>
           )}
         </div>
-        <AjustesGrupo grupoId={grupo.id} />
+        <AjustesGrupo grupoId={grupo.id} nombreGrupo={grupo.nombre} />
         <footer className="mt-auto flex justify-center pt-4">
           <Link
-            to="/?nuevo"
+            to={misGrupos.length > 1 ? '/' : '/crear'}
             className="flex min-h-12 items-center px-4 text-lg underline underline-offset-4 opacity-80 active:opacity-100"
           >
             {misGrupos.length > 1 ? 'Cambiar de grupo' : 'Crear otro grupo'}

@@ -1,5 +1,8 @@
-// API del grupo: GET /api/grupos/:grupoId y POST /api/grupos/:grupoId/sync.
+// API del grupo: GET /api/grupos/:grupoId, POST /api/grupos/:grupoId/sync y (US-13)
+// POST /api/grupos/:grupoId/codigo.
 // El id del grupo es el secreto: quien lo tiene lee y escribe ese grupo, y nada más.
+import { normalizarBusqueda } from '../../shared/busqueda'
+import { nuevoCodigoGrupo, nuevoIdGrupo } from '../../shared/ids'
 import { estrellasValidas, PLAZO_PUNTUAR_MS } from '../../shared/puntuaciones'
 import { esIdGrupo, LIMITES, LoteInvalidoError, parsearLote } from '../../shared/validacion'
 import type {
@@ -11,12 +14,20 @@ import type {
   Partido,
   PartidoJugador,
   Puntuacion,
+  RespuestaCodigo,
   RespuestaGrupo,
 } from '../../shared/tipos'
-import { error, json } from '../http'
+import { error, esJson, esObjeto, json, leerJson, mismoOrigen } from '../http'
 
 interface FilaEstrellas { jugador_id: string; cantidad: number; suma: number }
-interface FilaGrupo { id: string; nombre: string; creado_en: number; publico: number; id_publico: string | null }
+interface FilaGrupo {
+  id: string
+  nombre: string
+  creado_en: number
+  publico: number
+  id_publico: string | null
+  codigo: string | null
+}
 export interface FilaJugador { id: string; grupo_id: string; nombre: string; invitado: number; creado_en: number }
 export interface FilaPartido {
   id: string
@@ -70,10 +81,14 @@ export const aEvento = (f: FilaEvento): Evento => ({
   creadoEn: f.creado_en,
 })
 
-/** Todo lo que la nube tiene de un grupo (sin puntuaciones individuales), o null si no existe. */
+/**
+ * Todo lo que la nube tiene de un grupo (sin puntuaciones individuales), o null si no existe.
+ * US-13: si el grupo todavía no tiene código o id público (grupos anteriores a la migración
+ * 0005), se los da acá y quedan guardados; de paso recalcula `nombre_busqueda`.
+ */
 export async function leerGrupo(db: D1Database, grupoId: string): Promise<Required<RespuestaGrupo> | null> {
   const [grupos, jugadores, partidos, partidoJugadores, eventos, estrellas, vinculados] = await db.batch([
-    db.prepare('SELECT id, nombre, creado_en, publico, id_publico FROM grupos WHERE id = ?').bind(grupoId),
+    db.prepare('SELECT id, nombre, creado_en, publico, id_publico, codigo FROM grupos WHERE id = ?').bind(grupoId),
     db.prepare('SELECT * FROM jugadores WHERE grupo_id = ? ORDER BY creado_en, id').bind(grupoId),
     db.prepare('SELECT * FROM partidos WHERE grupo_id = ? ORDER BY empezado_en, id').bind(grupoId),
     db
@@ -102,6 +117,20 @@ export async function leerGrupo(db: D1Database, grupoId: string): Promise<Requir
   ])
   const fila = (grupos.results as FilaGrupo[])[0]
   if (!fila) return null
+  let { codigo, id_publico: idPublico } = fila
+  if (codigo === null || idPublico === null) {
+    // COALESCE: si otro pedido lo generó entre la lectura y la escritura, gana el suyo.
+    const fijado = await db
+      .prepare(
+        `UPDATE grupos SET codigo = COALESCE(codigo, ?1), id_publico = COALESCE(id_publico, ?2), nombre_busqueda = ?3
+         WHERE id = ?4 RETURNING codigo, id_publico`,
+      )
+      .bind(nuevoCodigoGrupo(), nuevoIdGrupo(), normalizarBusqueda(fila.nombre), grupoId)
+      .first<{ codigo: string; id_publico: string }>()
+    if (!fijado) return null
+    codigo = fijado.codigo
+    idPublico = fijado.id_publico
+  }
   return {
     grupo: aGrupo(fila),
     jugadores: (jugadores.results as FilaJugador[]).map(aJugador),
@@ -112,7 +141,8 @@ export async function leerGrupo(db: D1Database, grupoId: string): Promise<Requir
       (f): EstrellasJugador => ({ jugadorId: f.jugador_id, cantidad: f.cantidad, suma: f.suma }),
     ),
     publico: fila.publico === 1,
-    idPublico: fila.id_publico,
+    idPublico,
+    codigo,
     vinculados: (vinculados.results as { jugador_id: string }[]).map((f) => f.jugador_id),
   }
 }
@@ -296,7 +326,10 @@ async function puntuacionesValidas(db: D1Database, grupoId: string, lote: LoteSy
 
 // Un INSERT por tabla con todas las filas del lote como un único parámetro JSON:
 // pocas consultas por invocación (límite de D1) y nada de SQL concatenado.
-const SQL_GRUPO = 'INSERT INTO grupos (id, nombre, creado_en) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO NOTHING'
+// US-13: el grupo nace con código, id público y nombre de búsqueda (privado por defecto).
+const SQL_GRUPO = `
+  INSERT INTO grupos (id, nombre, creado_en, codigo, id_publico, nombre_busqueda)
+  VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO NOTHING`
 const SQL_JUGADORES = `
   INSERT INTO jugadores (id, grupo_id, nombre, invitado, creado_en)
   SELECT json_extract(value, '$.id'), json_extract(value, '$.grupoId'), json_extract(value, '$.nombre'),
@@ -389,7 +422,12 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
         grupoId,
       ),
   ]
-  if (lote.grupo) sentencias.push(db.prepare(SQL_GRUPO).bind(lote.grupo.id, lote.grupo.nombre, lote.grupo.creadoEn))
+  if (lote.grupo) {
+    const g = lote.grupo
+    sentencias.push(
+      db.prepare(SQL_GRUPO).bind(g.id, g.nombre, g.creadoEn, nuevoCodigoGrupo(), nuevoIdGrupo(), normalizarBusqueda(g.nombre)),
+    )
+  }
   if (lote.jugadores.length > 0) {
     const filas = lote.jugadores.map((j) => ({ ...j, invitado: j.invitado ? 1 : 0 }))
     sentencias.push(db.prepare(SQL_JUGADORES).bind(JSON.stringify(filas)))
@@ -422,4 +460,25 @@ export async function sincronizarGrupo(db: D1Database, grupoId: string, request:
     }
   }
   return json({ ok: true })
+}
+
+/**
+ * POST /api/grupos/:grupoId/codigo (US-13): genera un código nuevo y lo devuelve; el anterior
+ * deja de servir. Sin sesión (el link es la llave) y con las reglas CSRF de las escrituras: JSON
+ * y mismo origen. El cuerpo es `{}`.
+ */
+export async function cambiarCodigo(db: D1Database, grupoId: string, request: Request): Promise<Response> {
+  if (!mismoOrigen(request)) return error(403, 'origen no permitido')
+  if (!esJson(request)) return error(415, 'el cuerpo debe ser application/json')
+  if (!esIdGrupo(grupoId)) return error(404, 'grupo no encontrado')
+  const cuerpo = await leerJson(request, 256)
+  if (!cuerpo.ok) return cuerpo.respuesta
+  if (!esObjeto(cuerpo.valor) || Object.keys(cuerpo.valor).length > 0) return error(400, 'se espera {}')
+  const fila = await db.prepare('SELECT codigo FROM grupos WHERE id = ?').bind(grupoId).first<{ codigo: string | null }>()
+  if (!fila) return error(404, 'grupo no encontrado')
+  let codigo = nuevoCodigoGrupo()
+  while (codigo === fila.codigo) codigo = nuevoCodigoGrupo()
+  await db.prepare('UPDATE grupos SET codigo = ?1 WHERE id = ?2').bind(codigo, grupoId).run()
+  const respuesta: RespuestaCodigo = { codigo }
+  return json(respuesta)
 }

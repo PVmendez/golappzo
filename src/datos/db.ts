@@ -64,6 +64,8 @@ export interface InfoGrupo {
   grupoId: Id
   publico: boolean
   idPublico: string | null
+  /** US-13: último código conocido del grupo; ausente o null si nunca se bajó. */
+  codigo?: string | null
   vinculados: Id[]
   actualizadoEn: number
 }

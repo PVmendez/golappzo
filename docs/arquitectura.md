@@ -52,7 +52,8 @@ por `grupoId`. Versión 3 (US-11): `puntuaciones` y `puntuacionesSubidas` con cl
 `[partidoId+deJugadorId+aJugadorId]` e índice `partidoId` (`puntuaciones` también
 `[partidoId+deJugadorId]`); `estrellas` con clave `grupoId`. Versión 4 (US-12): `infoGrupos`
 con clave `grupoId` (`publico`, `idPublico`, `vinculados` del último GET) y el upgrade le
-asigna un `id` aleatorio a cada puntuación que ya estaba.
+asigna un `id` aleatorio a cada puntuación que ya estaba. US-13 suma `codigo` (opcional, sin
+índice: no hizo falta versión nueva) con el último código conocido del grupo.
 
 ### Partidos en el celular (`src/datos/partidos.ts`, `src/datos/marcador.ts`)
 
@@ -189,11 +190,9 @@ La cuenta es opcional: todo lo de antes sigue andando sin ella (el link del grup
 - **Vínculo**: una cuenta tiene un jugador por grupo y un jugador una sola cuenta; los invitados
   no se vinculan. Vincular otro jugador en el mismo grupo reemplaza el anterior.
 - **Público**: `grupos.publico` (0/1) e `id_publico` (22 base62 con `nuevoIdGrupo`, distinto del
-  id secreto; se genera la primera vez que se hace público y se conserva). La búsqueda usa
-  `grupos.nombre_busqueda` = `normalizarBusqueda(nombre)` (`shared/busqueda.ts`: sin acentos,
-  minúsculas, espacios simples), que el Worker escribe al cambiar la visibilidad (el nombre del
-  grupo no cambia nunca). Las respuestas públicas se calculan con `calcularEstadisticas`,
-  `calcularMarcador` y `golesPorJugador` de `shared/` y no llevan ningún id interno.
+  id secreto). Desde US-13 cambia el sentido: ver "Lista de grupos y código (US-13)". La
+  búsqueda usa `grupos.nombre_busqueda` = `normalizarBusqueda(nombre)` (`shared/busqueda.ts`:
+  sin acentos, minúsculas, espacios simples).
 - **Estrellas anónimas**: la nube guarda las puntuaciones en `puntuaciones_anonimas` (`id`,
   `partido_id`, `a_jugador_id`, `estrellas`, `actualizado_en`), sin quién puntuó.
 
@@ -214,20 +213,55 @@ No se encola nada: entrar, salir, vincular, desvincular y "Grupo público" neces
 | `vincularJugador(grupoId, jugadorId)` | `PUT .../vinculo`; con 200 `elegirSoy`. 409 → `JugadorVinculadoError` |
 | `desvincular(grupoId)` | `DELETE .../vinculo`; "Soy" queda |
 | `cambiarVisibilidad(grupoId, publico)` → `{ publico, idPublico }` | `PUT .../visibilidad`; actualiza `infoGrupos` |
-| `buscarPublicos(q)` → `GrupoPublico[]` | `GET /api/publicos?q=` |
-| `obtenerPublico(idPublico)` → `RespuestaGrupoPublico \| null` | `GET /api/publicos/:id`; 404 → null |
 | `sesionActual()`, `yoGuardado()`, `vinculoEn(grupoId)` | Lecturas del cache, sin red |
 | `useSesion()` → `{ usuario, googleClientId }` | Arranca del cache; refresca al montar y al volver la señal |
 | `useYo()` → `RespuestaYo \| null` | Con sesión pide `/api/yo` al montar y baja los grupos que faltan; PJ/G/A/★ de los grupos que están en el celular se calculan local (US-08) |
 | `useVinculo(grupoId)` → `{ jugadorId, jugadorNombre } \| null` | "Vinculado como …" |
-| `useInfoGrupo(grupoId)` → `{ publico, idPublico, vinculados } \| undefined` | De `infoGrupos` (último GET o último cambio desde este celular) |
+| `useInfoGrupo(grupoId)` → `{ publico, idPublico, codigo, vinculados } \| undefined` | De `infoGrupos` (último GET o último cambio desde este celular) |
 
 Errores: `SinConexionError`, `JugadorVinculadoError`, `CuentaError` (`status`).
+
+## Lista de grupos y código (US-13)
+
+Todos los grupos aparecen en "Buscar grupos" (`GET /api/grupos-lista`). **Público** = se entra
+directo desde la lista (acceso completo, como con el link). **Privado** (por defecto) = aparece
+con candado y se entra con el código del grupo o con el link. La vista pública de solo lectura
+de US-12 (`/api/publicos`, `/api/publicos/:id`) se quitó: da 404.
+
+- **Código**: `grupos.codigo`, 6 caracteres de `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (sin 0/O/1/I/L),
+  generado con `nuevoCodigoGrupo()` (`shared/ids.ts`, `crypto.getRandomValues` sin sesgo). El
+  grupo nace con código, `id_publico` y `nombre_busqueda` al crearse por sync. Los grupos
+  anteriores a 0005 reciben el código (y se les recalcula `nombre_busqueda`) en el primer
+  `GET /api/grupos/:grupoId`. Se compara con `normalizarCodigo()` (sin espacios, mayúsculas) y
+  sin cortar en el primer carácter distinto. Quien tiene el link lo ve y lo puede cambiar.
+- **Bloqueo**: `intentos_codigo (clave = '<CF-Connecting-IP>|<idPublico>', fallos, desde)`.
+  Cada intento con código a un privado se cuenta ANTES de comparar, en un solo upsert con
+  `RETURNING` (pedidos en paralelo no pasan el tope). Con más de 5 intentos desde `desde`
+  (ventana fija de 15 min que empieza con el primer fallo) → 429 con `reintentarEn = desde +
+  15 min`, aunque el código sea correcto. Un acierto borra la fila; las vencidas se borran en
+  cada intento. Sin `CF-Connecting-IP` (dev local) la IP es `''`. Entrar a un privado sin
+  código da 403 y no cuenta.
+
+### En el celular (`src/datos/listaGrupos.ts`)
+
+No se encola: buscar, entrar y cambiar código necesitan señal. Ajustes muestra sin señal el
+último código conocido (`useInfoGrupo(grupoId).codigo`, `null` si nunca se bajó).
+
+| Función | Qué hace |
+|---|---|
+| `listarGrupos(q)` → `GrupoLista[]` | `GET /api/grupos-lista?q=` |
+| `entrarAGrupo(idPublico, codigo?)` → `grupoId` | `POST .../entrar`; con 200 `descargarGrupo` + `registrarGrupo` (queda primero en "Mis grupos"). 403 → `CodigoIncorrectoError`; 429 → `DemasiadosIntentosError` (`reintentarEn`, epoch ms). Si falla no registra nada |
+| `cambiarCodigo(grupoId)` → `codigo` | `POST /api/grupos/:id/codigo`; lo guarda en `infoGrupos` |
+
+Errores: `CodigoIncorrectoError`, `DemasiadosIntentosError`, `SinConexionError` (el mismo de
+`cuenta.ts`, re-exportado) y `CuentaError` para cualquier otra respuesta.
 
 ## Modelo (D1)
 
 Ver `migrations/` y `shared/tipos.ts`: `grupos` (más `publico`, `id_publico`,
-`nombre_busqueda` desde 0003), `jugadores`, `partidos`, `partido_jugadores`, `eventos`,
+`nombre_busqueda` desde 0003 y `codigo` desde 0005; 0005 le da `id_publico` a todos los grupos
+que no tenían —los públicos conservan el suyo— y una aproximación en SQL de `nombre_busqueda`),
+`intentos_codigo` (0005: `clave` PK, `fallos`, `desde`), `jugadores`, `partidos`, `partido_jugadores`, `eventos`,
 `puntuaciones_anonimas` (0004: `id` PK, `partido_id`, `a_jugador_id`, `estrellas` 1–5,
 `actualizado_en`; reemplaza a `puntuaciones` de 0002, cuyas filas se copiaron con un id
 aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `foto`),
@@ -239,7 +273,8 @@ aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `f
 | Método y ruta                         | Qué hace                                         |
 |---------------------------------------|--------------------------------------------------|
 | `GET  /api/salud`                     | `{ ok: true }`                                   |
-| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas + `publico`, `idPublico`, `vinculados` |
+| `GET  /api/grupos/:grupoId`           | Grupo + jugadores + partidos + eventos + estrellas agregadas + `publico`, `idPublico`, `codigo`, `vinculados` |
+| `POST /api/grupos/:grupoId/codigo`    | Código nuevo para el grupo (US-13)               |
 | `POST /api/grupos/:grupoId/sync`      | Recibe un `LoteSync`, inserta idempotente        |
 | `GET  /api/sesion`                    | `RespuestaSesion` (US-12)                        |
 | `POST /api/sesion`                    | Entrar con el ID token de Google                 |
@@ -248,8 +283,8 @@ aleatorio y sin `de_jugador_id`), `usuarios` (`id` = sub de Google, `nombre`, `f
 | `PUT  /api/grupos/:grupoId/vinculo`   | Vincular la cuenta con un jugador del grupo      |
 | `DELETE /api/grupos/:grupoId/vinculo` | Desvincular                                      |
 | `PUT  /api/grupos/:grupoId/visibilidad` | Prender/apagar "Grupo público"                 |
-| `GET  /api/publicos?q=`               | Lista de grupos públicos                         |
-| `GET  /api/publicos/:idPublico`       | Tabla y último partido de un grupo público       |
+| `GET  /api/grupos-lista?q=`           | Lista de todos los grupos (US-13)                |
+| `POST /api/grupos-lista/:idPublico/entrar` | Entrar desde la lista (con código si es privado) |
 
 Quien tiene el id del grupo puede leer y escribir en ese grupo (decisión de producto: sin
 cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoId`.
@@ -257,8 +292,8 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
 - `GET /api/grupos/:grupoId` → 200 `RespuestaGrupo` (`LoteSync` con `grupo` obligatorio, en
   camelCase y `invitado` booleano, sin `puntuaciones`) más `estrellas: EstrellasJugador[]`
   (`{ jugadorId, cantidad, suma }` por jugador que recibió, sumando todos los partidos del
-  grupo; nunca dice quién puntuó a quién), `publico: boolean`, `idPublico: string | null` y
-  `vinculados: Id[]` (jugadores con cuenta, sin decir de quién), o 404 si no existe o el id no
+  grupo; nunca dice quién puntuó a quién), `publico: boolean`, `idPublico: string`, `codigo:
+  string` (US-13; si faltaban se generan y guardan en ese GET) y `vinculados: Id[]` (jugadores con cuenta, sin decir de quién), o 404 si no existe o el id no
   es de 22 base62.
 - `POST /api/grupos/:grupoId/sync` → 200 `{ ok: true }`. Exige `content-type:
   application/json` (415) y cuerpo de hasta 1 MB (413). Responde 400 `{ error }` sin escribir
@@ -295,16 +330,22 @@ cuentas). Validar siempre que todo lo que llega en un lote pertenezca a `:grupoI
 - `DELETE /api/grupos/:grupoId/vinculo` → 200 `{ ok: true }` (idempotente); 401 sin sesión.
 - `PUT /api/grupos/:grupoId/visibilidad` `{ publico: boolean }` → sin sesión (el link es la
   llave). 200 `{ publico, idPublico }`; 400 cuerpo inválido; 404 grupo inexistente; 415.
-- `GET /api/publicos?q=` → 200 hasta 50 `GrupoPublico` (`idPublico`, `nombre`, `jugadores`,
-  `partidos` terminados, `ultimoPartidoEn`), filtrados por `nombre_busqueda LIKE %q%` (con `q`
-  normalizado y comodines escapados), del último partido terminado más reciente al más viejo;
-  sin partidos al final.
-- `GET /api/publicos/:idPublico` → 200 `{ idPublico, nombre, estadisticas, ultimoPartido }`
-  (`estadisticas` = filas de US-08 sin `jugadorId`; `ultimoPartido` = `{ empezadoEn,
-  terminadoEn, marcador: { A, B }, goles: { nombre, goles }[] } | null`); 404 si no existe o
-  es privado. Solo GET (405 el resto).
+- `POST /api/grupos/:grupoId/codigo` `{}` → sin sesión (el link es la llave). 200 `{ codigo }`
+  nuevo (distinto del anterior, que deja de servir); 400 cuerpo distinto de `{}`; 403
+  `Origin` de otro host; 404 grupo inexistente; 415 sin JSON; 405 otro método.
+- `GET /api/grupos-lista?q=` → 200 hasta 50 `GrupoLista` (`idPublico`, `nombre`, `publico`,
+  `jugadores`, `partidos` terminados, `ultimoPartidoEn` = `terminadoEn` más reciente o null),
+  de TODOS los grupos, filtrados por `nombre_busqueda LIKE %q%` (con `q` normalizado y
+  comodines escapados; `q` vacío = todos). Orden: último partido terminado desc, después
+  `creado_en` desc. Nunca el id secreto ni el código. Solo GET (405).
+- `POST /api/grupos-lista/:idPublico/entrar` `{ codigo?: string }` (hasta 32 caracteres) →
+  público: 200 `{ grupoId }` sin mirar el código. Privado: 200 `{ grupoId }` con el código
+  correcto; 403 `{ error: 'codigo_incorrecto' }` (también sin código); 429 `{ error:
+  'demasiados_intentos', reintentarEn }`. 400 cuerpo inválido; 403 `Origin` de otro host; 404
+  si el `idPublico` no existe (el id secreto no sirve como `idPublico`); 415 sin JSON.
+- `/api/publicos` y `/api/publicos/:idPublico` → 404 (se quitaron en US-13).
 - El cliente valida el GET con `parsearRespuestaGrupo` (mismos tipos, sin tope de elementos:
-  el historial crece sin límite; `publico`, `idPublico` y `vinculados` opcionales para tolerar
+  el historial crece sin límite; `publico`, `idPublico`, `codigo` y `vinculados` opcionales para tolerar
   un Worker anterior).
 
 ## Puesta en marcha en Cloudflare (una vez, con OK de Pablo)

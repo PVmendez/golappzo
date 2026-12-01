@@ -1,9 +1,9 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { Armado } from './pantallas/Armado'
+import { BuscarGrupos } from './pantallas/BuscarGrupos'
 import { CargaGrupo } from './pantallas/CargaGrupo'
+import { CrearGrupo } from './pantallas/CrearGrupo'
 import { Estadisticas } from './pantallas/Estadisticas'
-import { Explorar } from './pantallas/Explorar'
-import { GrupoPublico } from './pantallas/GrupoPublico'
 import { Hub } from './pantallas/Hub'
 import { Inicio } from './pantallas/Inicio'
 import { Juego } from './pantallas/Juego'
@@ -20,6 +20,8 @@ export const rutas: RouteObject[] = [
     element: <Raiz />,
     children: [
       { index: true, element: <Inicio /> },
+      { path: 'crear', element: <CrearGrupo /> },
+      { path: 'grupos', element: <BuscarGrupos /> },
       {
         path: 'g/:grupoId',
         element: <CargaGrupo />,
@@ -35,8 +37,9 @@ export const rutas: RouteObject[] = [
         ],
       },
       { path: 'yo', element: <MiPerfil /> },
-      { path: 'explorar', element: <Explorar /> },
-      { path: 'publico/:idPublico', element: <GrupoPublico /> },
+      // US-13: las pantallas de US-12 se reemplazan por "Buscar grupos".
+      { path: 'explorar', element: <Navigate to="/grupos" replace /> },
+      { path: 'publico/:idPublico', element: <Navigate to="/grupos" replace /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

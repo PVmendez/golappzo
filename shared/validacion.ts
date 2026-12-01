@@ -1,6 +1,6 @@
 // Validación estricta de un LoteSync. La usa el Worker antes de escribir en D1 y sirve
 // de referencia de límites para la UI (largo máximo de nombres, etc.).
-import { PATRON_ID_GRUPO } from './ids'
+import { PATRON_CODIGO, PATRON_ID_GRUPO } from './ids'
 import type {
   Equipo,
   EstrellasJugador,
@@ -255,6 +255,11 @@ export function parsearRespuestaGrupo(valor: unknown, grupoId: string): Respuest
   if (valor.idPublico !== undefined) {
     if (valor.idPublico !== null && !esIdGrupo(valor.idPublico)) falla('respuesta', 'idPublico inválido')
     respuesta.idPublico = valor.idPublico
+  }
+  // US-13: opcional para tolerar un Worker anterior.
+  if (valor.codigo !== undefined) {
+    if (typeof valor.codigo !== 'string' || !PATRON_CODIGO.test(valor.codigo)) falla('respuesta', 'codigo inválido')
+    respuesta.codigo = valor.codigo
   }
   if (valor.vinculados !== undefined) {
     respuesta.vinculados = arreglo(valor, 'vinculados', Number.POSITIVE_INFINITY).map((v, i) => {

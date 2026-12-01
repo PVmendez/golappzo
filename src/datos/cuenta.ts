@@ -11,9 +11,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { calcularEstadisticas } from '../../shared/estadisticas'
 import type {
   GrupoDeUsuario,
-  GrupoPublico,
   Id,
-  RespuestaGrupoPublico,
   RespuestaSesion,
   RespuestaVisibilidad,
   RespuestaYo,
@@ -308,6 +306,7 @@ async function actualizarVinculadosLocal(grupoId: Id, sacar: Id | null, poner: I
       grupoId,
       publico: info?.publico ?? false,
       idPublico: info?.idPublico ?? null,
+      codigo: info?.codigo ?? null,
       vinculados: [...vinculados].sort(),
       actualizadoEn: info?.actualizadoEn ?? 0,
     })
@@ -386,30 +385,12 @@ export async function cambiarVisibilidad(grupoId: Id, publico: boolean): Promise
       grupoId,
       publico: respuesta.publico,
       idPublico: respuesta.idPublico,
+      codigo: info?.codigo ?? null,
       vinculados: info?.vinculados ?? [],
       actualizadoEn: info?.actualizadoEn ?? 0,
     })
   })
   return respuesta
-}
-
-/** GET /api/publicos?q=: hasta 50, el de último partido más reciente primero. */
-export async function buscarPublicos(q: string): Promise<GrupoPublico[]> {
-  const res = await pedir(`/api/publicos?q=${encodeURIComponent(q)}`, { headers: { accept: 'application/json' } })
-  if (!res.ok) throw await errorDe(res)
-  const datos: unknown = await res.json()
-  if (!Array.isArray(datos)) throw new CuentaError(res.status, 'respuesta inválida')
-  return datos as GrupoPublico[]
-}
-
-/** GET /api/publicos/:idPublico. null si no existe o dejó de ser público (404). */
-export async function obtenerPublico(idPublico: string): Promise<RespuestaGrupoPublico | null> {
-  const res = await pedir(`/api/publicos/${encodeURIComponent(idPublico)}`, { headers: { accept: 'application/json' } })
-  if (res.status === 404) return null
-  if (!res.ok) throw await errorDe(res)
-  const datos: unknown = await res.json()
-  if (!esObjeto(datos) || !Array.isArray(datos.estadisticas)) throw new CuentaError(res.status, 'respuesta inválida')
-  return datos as unknown as RespuestaGrupoPublico
 }
 
 // ---- Hooks ----
@@ -498,14 +479,16 @@ export function useVinculo(grupoId: Id | undefined): { jugadorId: Id; jugadorNom
 export interface InfoGrupoLocal {
   publico: boolean
   idPublico: string | null
+  /** US-13: último código conocido (del GET o de "Cambiar código"); null si nunca se bajó. */
+  codigo: string | null
   /** Jugadores del grupo vinculados a alguna cuenta (sin decir a cuál). */
   vinculados: Id[]
 }
 
-const INFO_VACIA: InfoGrupoLocal = { publico: false, idPublico: null, vinculados: [] }
+const INFO_VACIA: InfoGrupoLocal = { publico: false, idPublico: null, codigo: null, vinculados: [] }
 
 /**
- * Reactivo: `publico`, `idPublico` y `vinculados` del grupo según el último GET (o el último
+ * Reactivo: `publico`, `idPublico`, `codigo` y `vinculados` del grupo según el último GET (o el último
  * cambio hecho desde este celular). undefined mientras carga; valores por defecto si nunca se
  * bajó.
  */
@@ -513,6 +496,8 @@ export function useInfoGrupo(grupoId: Id | undefined): InfoGrupoLocal | undefine
   return useLiveQuery(async () => {
     if (!grupoId) return INFO_VACIA
     const info = await db.infoGrupos.get(grupoId)
-    return info ? { publico: info.publico, idPublico: info.idPublico, vinculados: info.vinculados } : INFO_VACIA
+    return info
+      ? { publico: info.publico, idPublico: info.idPublico, codigo: info.codigo ?? null, vinculados: info.vinculados }
+      : INFO_VACIA
   }, [grupoId])
 }
