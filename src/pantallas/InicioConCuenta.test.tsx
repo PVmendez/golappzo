@@ -1,5 +1,6 @@
 // US-13 (#21), ajuste: con sesión de Google en un celular sin grupos, el Inicio guía a "Buscar mi
-// grupo"; y el hub muestra "¿Sos uno de este grupo?" aunque el perfil no haya podido bajarse.
+// grupo"; y el hub muestra la tarjeta aunque el perfil no haya podido bajarse (US-14: "No estás
+// en este grupo · Sumarme como Pablo").
 // Se monta la app con `createMemoryRouter(rutas)`; /api/sesion y /api/yo responden lo armado, el
 // resto va a la "nube" (Worker real + D1 en memoria).
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -17,9 +18,10 @@ vi.mock('../componentes/BotonGoogle', () => ({
 }))
 
 const CLIENT_ID = '1234567890-prueba.apps.googleusercontent.com'
-const PABLO = { id: '110248495921238986421', nombre: 'Pablo Gómez', foto: null }
+const PABLO = { id: '110248495921238986421', nombre: 'Pablo Gómez', foto: null, nombreJugador: 'Pablo' }
 const VACIO = 'Todavía no tenés grupos en este celular. Buscá el tuyo o creá uno.'
-const BIENVENIDA = 'Hola, Pablo. Buscá tu grupo y elegí tu jugador para ver tus estadísticas.'
+// US-14: la app te encuentra sola en cada grupo
+const BIENVENIDA = 'Hola, Pablo. Buscá tu grupo y la app te encuentra sola.'
 
 type Manejador = () => Response | Promise<Response>
 
@@ -101,16 +103,28 @@ describe('Inicio sin grupos y con sesión de Google', () => {
 })
 
 describe('Hub recién bajado con sesión', () => {
-  it('muestra "¿Sos uno de este grupo?" aunque el perfil no se pueda bajar', async () => {
-    conectar({ 'GET /api/sesion': conSesion, 'GET /api/yo': () => Response.json({ error: 'x' }, { status: 500 }) })
+  // US-14: la tarjeta de US-12 ("¿Sos uno de este grupo?") pasa a "No estás en este grupo" con
+  // "Sumarme como Pablo", según POST /api/grupos/:id/yo (no depende de GET /api/yo).
+  const yoNuevo = ok({ estado: 'nuevo' })
+
+  it('muestra "Sumarme como Pablo" aunque el perfil no se pueda bajar', async () => {
+    conectar({
+      'GET /api/sesion': conSesion,
+      'GET /api/yo': () => Response.json({ error: 'x' }, { status: 500 }),
+      [`POST /api/grupos/${jueves.grupo.id}/yo`]: yoNuevo,
+    })
     abrir(`/g/${jueves.grupo.id}`)
-    expect(await screen.findByText('¿Sos uno de este grupo?', {}, { timeout: 2000 })).toBeVisible()
-    expect(accion('Vincular mi jugador')).toBeVisible()
+    expect(await screen.findByText('No estás en este grupo', {}, { timeout: 2000 })).toBeVisible()
+    expect(accion('Sumarme como Pablo')).toBeVisible()
   })
 
   it('el perfil sin este grupo (recién bajado) no esconde la tarjeta', async () => {
-    conectar({ 'GET /api/sesion': conSesion, 'GET /api/yo': ok({ usuario: PABLO, grupos: [vinculoEn(martes)] }) })
+    conectar({
+      'GET /api/sesion': conSesion,
+      'GET /api/yo': ok({ usuario: PABLO, grupos: [vinculoEn(martes)] }),
+      [`POST /api/grupos/${jueves.grupo.id}/yo`]: yoNuevo,
+    })
     abrir(`/g/${jueves.grupo.id}`)
-    expect(await screen.findByText('¿Sos uno de este grupo?', {}, { timeout: 2000 })).toBeVisible()
+    expect(await screen.findByText('No estás en este grupo', {}, { timeout: 2000 })).toBeVisible()
   })
 })

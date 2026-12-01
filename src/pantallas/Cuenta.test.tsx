@@ -9,8 +9,9 @@
 // - El Inicio pide GET /api/sesion: con `googleClientId` y señal muestra <BotonGoogle>; con sesión,
 //   un link a `/yo` con el nombre de pila (avatar). Desde US-13 (#21): "Buscar grupos" → `/grupos`
 //   siempre (reemplaza a "Grupos públicos" → `/explorar`).
-// - Hub: con sesión y sin vínculo, "¿Sos uno de este grupo?" + "Vincular mi jugador"; vinculado,
-//   "Vinculado como Juan · Cambiar"; sin sesión, nada. Sección "Ajustes del grupo" con un
+// - Hub (US-14 reemplaza lo de US-12): con sesión pregunta POST /api/grupos/:id/yo; estado nuevo,
+//   "No estás en este grupo" + "Sumarme como Juan" + "Soy otro de la lista"; vinculado, "Jugás como
+//   Juan · No soy yo"; sin sesión, nada. Sección "Ajustes del grupo" con un
 //   interruptor (role switch o checkbox) "Grupo público".
 // - Rutas nuevas: /g/:grupoId/vincular, /yo. (/explorar y /publico/:idPublico se reemplazan en
 //   US-13 por /grupos: ver src/pantallas/Inicio.test.tsx.)
@@ -35,7 +36,8 @@ vi.mock('../componentes/BotonGoogle', () => ({
 }))
 
 const CLIENT_ID = '1234567890-prueba.apps.googleusercontent.com'
-const JUAN = { id: '110248495921238986420', nombre: 'Juan Pérez', foto: null }
+// US-14: la cuenta ya eligió su nombre de jugador (si fuera null, se abriría /yo/nombre).
+const JUAN = { id: '110248495921238986420', nombre: 'Juan Pérez', foto: null, nombreJugador: 'Juan' }
 const ID_PUBLICO = 'PublicoPublicoPublico1'
 
 interface Pedido {
@@ -215,29 +217,40 @@ describe('Hub con cuenta (US-12)', () => {
     await waitFor(() => expect(pedidos.some((p) => p.ruta === '/api/sesion')).toBe(true))
     expect(screen.queryByText(/Vincular mi jugador/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Vinculado como/)).not.toBeInTheDocument()
+    // US-14: sin sesión no pregunta quién sos ni ofrece sumarse
+    expect(screen.queryByText(/Jugás como/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sumarme como/)).not.toBeInTheDocument()
   })
 
-  it('con sesión y sin vínculo muestra "¿Sos uno de este grupo?" y "Vincular mi jugador"', async () => {
+  it('con sesión y sin jugador con mi nombre muestra "No estás en este grupo" y "Sumarme como Juan" (US-14)', async () => {
     const { grupo } = await grupoJueves()
-    conectar({ 'GET /api/sesion': conSesion, 'GET /api/yo': ok({ usuario: JUAN, grupos: [] }) })
+    conectar({
+      'GET /api/sesion': conSesion,
+      'GET /api/yo': ok({ usuario: JUAN, grupos: [] }),
+      [`POST /api/grupos/${grupo.id}/yo`]: ok({ estado: 'nuevo' }),
+    })
     const router = abrir(`/g/${grupo.id}`)
     await esperarHub('Los del jueves')
-    expect(await screen.findByText('¿Sos uno de este grupo?')).toBeVisible()
-    await userEvent.setup().click(accion('Vincular mi jugador'))
+    expect(await screen.findByText('No estás en este grupo')).toBeVisible()
+    expect(accion('Sumarme como Juan')).toBeVisible()
+    expect(screen.queryByText('¿Sos uno de este grupo?')).not.toBeInTheDocument()
+    await userEvent.setup().click(accion('Soy otro de la lista'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/g/${grupo.id}/vincular`))
   })
 
-  it('con sesión y vinculado muestra "Vinculado como Juan · Cambiar" y no la tarjeta (caso borde 11)', async () => {
+  it('con sesión y vinculado muestra "Jugás como Juan · No soy yo" y no la tarjeta (US-14, caso borde 11)', async () => {
     const { grupo, ids } = await grupoJueves()
     conectar({
       'GET /api/sesion': conSesion,
       'GET /api/yo': ok({ usuario: JUAN, grupos: [grupoDeUsuario(grupo.id, 'Los del jueves', ids['Juan'], 'Juan')] }),
+      [`POST /api/grupos/${grupo.id}/yo`]: ok({ estado: 'vinculado', jugadorId: ids['Juan'] }),
     })
     abrir(`/g/${grupo.id}`)
     await esperarHub('Los del jueves')
-    expect(await screen.findByText(/Vinculado como Juan/)).toBeVisible()
-    expect(accion('Cambiar')).toBeVisible()
-    expect(screen.queryByText('¿Sos uno de este grupo?')).not.toBeInTheDocument()
+    expect(await screen.findByText(/Jugás como Juan/)).toBeVisible()
+    expect(accion('No soy yo')).toBeVisible()
+    expect(screen.queryByText(/Vinculado como/)).not.toBeInTheDocument()
+    expect(screen.queryByText('No estás en este grupo')).not.toBeInTheDocument()
   })
 
   it('hacer público el grupo: el interruptor "Grupo público" manda el cambio y actualiza el texto', async () => {
@@ -362,18 +375,17 @@ describe('Mi perfil /yo (US-12)', () => {
     expect(screen.getByText('Fútbol de la oficina')).toBeVisible()
     expect(screen.getByText('como Juan')).toBeVisible()
     expect(screen.getByText('como Juancho')).toBeVisible()
-    expect(screen.getByText('Total')).toBeVisible()
+    // US-14: el total va arriba con "Tus números en todos los grupos"
+    expect(screen.getByRole('heading', { name: 'Tus números en todos los grupos' })).toBeVisible()
     // Total: 20 PJ, 14 G, 7 A, ★ (18 + 2) / (4 + 1) = 4,0
     for (const n of ['20', '14', '7', '4,0']) expect(screen.getAllByText(n).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Salir' })).toBeVisible()
   })
 
-  it('sin vínculos muestra el texto para vincular', async () => {
+  it('sin vínculos dice que la app te encuentra sola (US-14)', async () => {
     conectar({ 'GET /api/sesion': conSesion, 'GET /api/yo': ok({ usuario: JUAN, grupos: [] }) })
     abrir('/yo')
-    expect(
-      await screen.findByText('Todavía no vinculaste tu jugador en ningún grupo. Entrá a un grupo y tocá Vincular mi jugador.'),
-    ).toBeVisible()
+    expect(await screen.findByText('Todavía no estás en ningún grupo. Entrá a tu grupo y la app te encuentra sola.')).toBeVisible()
   })
 
   it('"Salir" cierra la sesión y vuelve al Inicio sin sesión (caso borde 21)', async () => {

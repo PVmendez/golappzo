@@ -7,7 +7,8 @@
 // - GET /api/sesion → 200 RespuestaSesion { usuario: Usuario | null, googleClientId: string | null }.
 // - POST /api/sesion { credencial } → verifica RS256 con https://www.googleapis.com/oauth2/v3/certs,
 //   iss ∈ {accounts.google.com, https://accounts.google.com}, aud = GOOGLE_CLIENT_ID, exp vigente.
-//   200 { usuario: { id: sub, nombre: name, foto: picture } } + Set-Cookie
+//   200 { usuario: { id: sub, nombre: name, foto: picture, nombreJugador } } + Set-Cookie (US-14:
+//   nombreJugador null hasta que lo confirma con PUT /api/yo/nombre)
 //   `golappzo_sesion=<token>; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`.
 //   401 token inválido; 503 sin client ID.
 // - DELETE /api/sesion → 200 { ok: true } siempre, Set-Cookie con Max-Age=0.
@@ -93,7 +94,7 @@ describe('POST /api/sesion: entrar con Google (US-12)', () => {
 
     // Entonces la nube devuelve mi nombre y mi foto
     expect(res.status).toBe(200)
-    expect(await res.json() as Json).toEqual({ usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture } })
+    expect(await res.json() as Json).toEqual({ usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture, nombreJugador: null } })
 
     // Y deja la sesión en una cookie HttpOnly, Secure, SameSite=Lax, de 30 días
     const setCookie = res.headers.get('set-cookie') ?? ''
@@ -108,7 +109,7 @@ describe('POST /api/sesion: entrar con Google (US-12)', () => {
     const cookie = cookieDe(res)
     const sesion = await pedir(nube, 'GET', '/api/sesion', { cookie })
     expect(await sesion.json() as Json).toEqual({
-      usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture },
+      usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture, nombreJugador: null },
       googleClientId: CLIENT_ID_PRUEBA,
     })
   })
@@ -280,7 +281,7 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
     const cookie = await entrar(nube, google, JUAN)
     const res = await pedir(nube, 'GET', '/api/yo', { cookie })
     expect(res.status).toBe(200)
-    expect(await res.json() as Json).toEqual({ usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture }, grupos: [] })
+    expect(await res.json() as Json).toEqual({ usuario: { id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture, nombreJugador: null }, grupos: [] })
   })
 
   it('ver todos mis grupos en otro celular: cada grupo vinculado con PJ, G, A y estrellas calculados por la nube', async () => {
@@ -300,7 +301,7 @@ describe('GET /api/yo: Mi perfil (US-12)', () => {
     // Entonces vienen los dos grupos con mis partidos, goles, asistencias y estrellas
     expect(res.status).toBe(200)
     const yo = (await res.json()) as { usuario: unknown; grupos: Record<string, unknown>[] }
-    expect(yo.usuario).toEqual({ id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture })
+    expect(yo.usuario).toEqual({ id: JUAN.sub, nombre: JUAN.name, foto: JUAN.picture, nombreJugador: null })
     const porGrupo = Object.fromEntries(yo.grupos.map((g) => [g.grupoId, g]))
     expect(Object.keys(porGrupo).sort()).toEqual([jueves.grupo.id, oficina.grupo.id].sort())
 

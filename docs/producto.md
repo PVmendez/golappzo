@@ -481,6 +481,51 @@ Escenario: ver y compartir el código
 - Entonces veo el código del grupo, lo puedo compartir y lo puedo cambiar
 
 
+### US-14: Tu jugador es uno solo para todos los grupos
+
+Post-MVP (issue #25). Depende de US-12 y US-13.
+
+- Como jugador con cuenta de Google
+- quiero vincularme una sola vez y quedar como mi jugador en todos los grupos
+- para ver mis estadísticas globales y que nadie se haga pasar por mí en ningún grupo
+
+Definición: pedido de Pablo (2026-12-01). Reemplaza el vínculo elegido grupo por grupo de US-12: elegís tu nombre de jugador una vez y la app te vincula sola donde haya un jugador con ese nombre. Las estrellas siguen anónimas. Jugadores sin cuenta siguen igual.
+
+Escenario: elijo mi nombre de jugador una sola vez
+
+- Dado que entro con Google por primera vez
+- Entonces la app me pregunta "¿Cómo te dicen en la cancha?" con mi nombre precargado, y no me lo vuelve a preguntar
+
+Escenario: entro a un grupo donde ya estoy cargado
+
+- Dado que mi nombre de jugador es "Valentino" y el grupo tiene un jugador "Valentino" sin cuenta
+- Cuando entro al grupo
+- Entonces quedo como "Valentino" sin elegir nada y veo "Jugás como Valentino"
+
+Escenario: no soy ese
+
+- Dado que la app me vinculó con un jugador que no soy yo
+- Cuando toco "No soy yo"
+- Entonces puedo elegir otro jugador o sumarme como nuevo
+
+Escenario: entro a un grupo donde no estoy
+
+- Dado que el grupo no tiene ningún jugador con mi nombre
+- Cuando entro al grupo
+- Entonces veo "Sumarme como Valentino" y no me agrega solo
+
+Escenario: nadie se hace pasar por mí
+
+- Dado que "Valentino" está vinculado a mi cuenta
+- Cuando otro celular quiere elegir "Soy Valentino" para puntuar
+- Entonces Valentino no aparece en la lista, y la nube descarta puntuaciones a nombre de Valentino que no vengan de mi cuenta
+
+Escenario: estadísticas globales
+
+- Cuando abro "Mi perfil"
+- Entonces veo mis partidos, goles, asistencias y estrellas sumando todos mis grupos
+
+
 ## 6. PRD: GolAPPzo MVP
 
 Modo usado al empezar: mejor suposición. Cada hueco está marcado como 🔶 Suposición (plausible, sin validar) o 🔵 Pregunta abierta (hay que averiguarlo). Las secciones 1 a 5 de este doc son el detalle de problema, usuarios, mapa e historias.
