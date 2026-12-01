@@ -1,4 +1,6 @@
-// US-01 (#1): pantallas Inicio `/`, hub `/g/:grupoId` y Jugadores `/g/:grupoId/jugadores`.
+// US-01 (#1): pantallas Crear grupo, hub `/g/:grupoId` y Jugadores `/g/:grupoId/jugadores`.
+// Desde US-13 (#21) el formulario de crear grupo está en `/crear` y `/` es el Inicio con
+// "Mis grupos", "Buscar grupos" y "Crear grupo" (no redirige al hub con un solo grupo).
 // Se monta la app con `createMemoryRouter(rutas)`; el fetch global apunta a la "nube"
 // (Worker real + D1 en memoria) o simula estar sin señal.
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
@@ -30,7 +32,7 @@ function cerrarApp() {
 }
 
 /** Los ítems de navegación del hub pueden ser botones o links: lo que importa es el nombre. */
-function accion(nombre: string) {
+function accion(nombre: string | RegExp) {
   return screen.queryByRole('button', { name: nombre }) ?? screen.getByRole('link', { name: nombre })
 }
 
@@ -70,16 +72,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('Inicio (US-01)', () => {
-  it('sin grupos muestra el formulario para crear uno, con "Crear grupo" deshabilitado si el campo está vacío', async () => {
-    // Dado que abro la app por primera vez
-    abrir('/')
+describe('Inicio y Crear grupo (US-01, US-13)', () => {
+  it('"Crear grupo" (`/crear`) muestra el formulario, con "Crear grupo" deshabilitado si el campo está vacío', async () => {
+    // Dado que abro "Crear grupo"
+    abrir('/crear')
 
-    // Entonces veo el título, el texto y el formulario
-    expect(await screen.findByRole('heading', { name: 'GolAPPzo' })).toBeVisible()
-    expect(
-      screen.getByText('Marcador de fútbol 5 y 7. Cada uno toca su nombre cuando hace un gol.'),
-    ).toBeVisible()
+    // Entonces veo el título y el formulario
+    expect(await screen.findByRole('heading', { name: 'Crear grupo' })).toBeVisible()
     const campo = screen.getByRole('textbox', { name: 'Nombre del grupo' })
     expect(campo).toHaveAttribute('placeholder', 'Ej: Fútbol de los martes')
     const crear = screen.getByRole('button', { name: 'Crear grupo' })
@@ -98,7 +97,8 @@ describe('Inicio (US-01)', () => {
     // Dado que abro la app por primera vez y no tengo cuenta creada
     const router = abrir('/')
 
-    // Cuando creo el grupo "Fútbol de los martes"
+    // Cuando toco "Crear grupo" y creo el grupo "Fútbol de los martes"
+    await user.click(await waitFor(() => accion('Crear grupo')))
     await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
     await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
 
@@ -132,10 +132,10 @@ describe('Inicio (US-01)', () => {
     expect(router.state.location.pathname).toBe(`/g/${grupoId}`)
   })
 
-  it('reabrir la app: si ya creé un grupo en este celular, "/" entra directo al hub', async () => {
+  it('reabrir la app: si ya creé un grupo en este celular, "/" muestra el Inicio con el grupo en "Mis grupos" (US-13)', async () => {
     const user = userEvent.setup()
     // Dado que ya creé un grupo en este celular
-    abrir('/')
+    abrir('/crear')
     await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
     await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
     await screen.findByRole('heading', { name: 'Jugadores' })
@@ -144,15 +144,18 @@ describe('Inicio (US-01)', () => {
     // Cuando abro la app en "/"
     const router = abrir('/')
 
-    // Entonces entro directo al hub de mi grupo
+    // Entonces veo el Inicio con mi grupo, y tocándolo entro al hub
+    expect(await screen.findByRole('heading', { name: 'Mis grupos' })).toBeVisible()
+    expect(router.state.location.pathname).toBe('/')
+    await user.click(await waitFor(() => accion(/Fútbol de los martes/)))
     await esperarHub('Fútbol de los martes')
     expect(router.state.location.pathname).toMatch(/^\/g\/[0-9A-Za-z]{22}$/)
   })
 
-  it('reabrir la app sin señal también entra al hub (todo sale de IndexedDB)', async () => {
+  it('reabrir la app sin señal también muestra mi grupo y entra al hub (todo sale de IndexedDB)', async () => {
     const user = userEvent.setup()
     // Dado que ya creé un grupo en este celular
-    abrir('/')
+    abrir('/crear')
     await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
     await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
     await screen.findByRole('heading', { name: 'Jugadores' })
@@ -163,12 +166,13 @@ describe('Inicio (US-01)', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     abrir('/')
 
-    // Entonces igual entro al hub, sin pantalla de error
+    // Entonces igual veo mi grupo y entro al hub, sin pantalla de error
+    await user.click(await waitFor(() => accion(/Fútbol de los martes/)))
     await esperarHub('Fútbol de los martes')
     expect(screen.queryByText(/No pudimos cargar el grupo/)).not.toBeInTheDocument()
   })
 
-  it('con varios grupos muestra "Tus grupos" por último uso y el formulario "Crear otro grupo"', async () => {
+  it('con varios grupos muestra "Mis grupos" por último uso (US-13)', async () => {
     const user = userEvent.setup()
     // Dado que abrí el link de dos grupos en este celular (primero martes, después jueves)
     await subirALaNube({ id: ID_MARTES, nombre: 'Fútbol de los martes', creadoEn: 1 }, ['Juan'])
@@ -183,14 +187,13 @@ describe('Inicio (US-01)', () => {
     // Cuando abro la app en "/"
     const router = abrir('/')
 
-    // Entonces veo "Tus grupos" con el último usado primero
-    expect(await screen.findByRole('heading', { name: 'Tus grupos' })).toBeVisible()
-    const jueves = accion('Jueves con los del laburo')
-    const martes = accion('Fútbol de los martes')
+    // Entonces veo "Mis grupos" con el último usado primero
+    expect(await screen.findByRole('heading', { name: 'Mis grupos' })).toBeVisible()
+    const jueves = await waitFor(() => accion(/Jueves con los del laburo/))
+    const martes = accion(/Fútbol de los martes/)
     expect(jueves.compareDocumentPosition(martes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // Y abajo el formulario para crear otro
-    expect(screen.getByRole('heading', { name: 'Crear otro grupo' })).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Nombre del grupo' })).toBeVisible()
+    // Y no hay formulario en el Inicio
+    expect(screen.queryByRole('textbox', { name: 'Nombre del grupo' })).not.toBeInTheDocument()
 
     // Cuando toco uno, se abre su hub
     await user.click(martes)
@@ -200,7 +203,7 @@ describe('Inicio (US-01)', () => {
 
   it('cualquier otra ruta redirige a "/"', async () => {
     const router = abrir('/cualquier/cosa')
-    expect(await screen.findByRole('heading', { name: 'GolAPPzo' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Mis grupos' })).toBeVisible()
     expect(router.state.location.pathname).toBe('/')
   })
 })
@@ -286,7 +289,7 @@ describe('Jugadores (US-01)', () => {
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
 
     // Cuando creo el grupo y agrego 3 jugadores
-    const router = abrir('/')
+    const router = abrir('/crear')
     await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
     await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
     const campo = await screen.findByRole('textbox', { name: 'Nombre o apodo' })
@@ -344,8 +347,10 @@ describe('Abrir el link del grupo (US-01, 0.3)', () => {
     expect(await screen.findByText('Este grupo no existe. Revisá el link.')).toBeVisible()
     await user.click(accion('Ir al inicio'))
 
-    // Y el inicio muestra el formulario (el grupo inexistente no quedó guardado como "mi grupo")
-    expect(await screen.findByRole('textbox', { name: 'Nombre del grupo' })).toBeVisible()
+    // Y el inicio muestra "Mis grupos" vacío (el grupo inexistente no quedó guardado como "mi grupo")
+    expect(
+      await screen.findByText('Todavía no tenés grupos en este celular. Buscá el tuyo o creá uno.'),
+    ).toBeVisible()
     expect(router.state.location.pathname).toBe('/')
   })
 
@@ -438,10 +443,10 @@ describe('Hub (US-01)', () => {
 })
 
 describe('Crear un segundo grupo (US-01)', () => {
-  it('desde el hub con un solo grupo: "Crear otro grupo" muestra la lista y el formulario, y después "/" lista los dos', async () => {
+  it('desde el hub con un solo grupo: "Crear otro grupo" lleva a `/crear`, y después "/" lista los dos (US-13)', async () => {
     const user = userEvent.setup()
     // Dado que tengo un solo grupo en este celular y estoy en su hub
-    abrir('/')
+    abrir('/crear')
     await user.type(await screen.findByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los martes')
     await user.click(screen.getByRole('button', { name: 'Crear grupo' }))
     await user.click(await screen.findByRole('link', { name: 'Listo' }))
@@ -451,10 +456,8 @@ describe('Crear un segundo grupo (US-01)', () => {
     // Cuando toco "Crear otro grupo"
     await user.click(screen.getByRole('link', { name: 'Crear otro grupo' }))
 
-    // Entonces veo "Tus grupos" con mi grupo y el formulario "Crear otro grupo"
-    expect(await screen.findByRole('heading', { name: 'Tus grupos' })).toBeVisible()
-    expect(accion('Fútbol de los martes')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Crear otro grupo' })).toBeVisible()
+    // Entonces veo el formulario "Crear grupo"
+    expect(await screen.findByRole('heading', { name: 'Crear grupo' })).toBeVisible()
 
     // Y al crear "Fútbol de los jueves" voy a sus Jugadores
     await user.type(screen.getByRole('textbox', { name: 'Nombre del grupo' }), 'Fútbol de los jueves')
@@ -463,11 +466,11 @@ describe('Crear un segundo grupo (US-01)', () => {
     expect(screen.getByText('Fútbol de los jueves')).toBeVisible()
     cerrarApp()
 
-    // Y al abrir la app en "/" veo los dos en "Tus grupos", el último usado primero
+    // Y al abrir la app en "/" veo los dos en "Mis grupos", el último usado primero
     abrir('/')
-    expect(await screen.findByRole('heading', { name: 'Tus grupos' })).toBeVisible()
-    const jueves = accion('Fútbol de los jueves')
-    const martes = accion('Fútbol de los martes')
+    expect(await screen.findByRole('heading', { name: 'Mis grupos' })).toBeVisible()
+    const jueves = await waitFor(() => accion(/Fútbol de los jueves/))
+    const martes = accion(/Fútbol de los martes/)
     expect(jueves.compareDocumentPosition(martes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -479,7 +482,7 @@ describe('Crear un segundo grupo (US-01)', () => {
     cerrarApp()
     abrir(`/g/${ID_JUEVES}`)
     await esperarHub('Jueves con los del laburo')
-    expect(await screen.findByRole('link', { name: 'Cambiar de grupo' })).toBeVisible()
+    expect(await screen.findByRole('link', { name: 'Cambiar de grupo' })).toHaveAttribute('href', '/')
     expect(screen.queryByRole('link', { name: 'Crear otro grupo' })).not.toBeInTheDocument()
   })
 })

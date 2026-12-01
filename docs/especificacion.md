@@ -1,6 +1,6 @@
 # Especificación del MVP
 
-Especificación funcional de US-01..US-12 para desarrollar sin preguntar. Fuente:
+Especificación funcional de US-01..US-13 para desarrollar sin preguntar. Fuente:
 `docs/producto.md`, issues con label `historia`, `docs/arquitectura.md`. Las decisiones que
 no estaban en esas fuentes están en `docs/decisiones.md`. Textos entre comillas: textos
 exactos de la UI.
@@ -11,7 +11,9 @@ exactos de la UI.
 
 | Ruta | Pantalla | Historias |
 |---|---|---|
-| `/` | Inicio (crear grupo / mis grupos) | US-01 |
+| `/` | Inicio (logo, Mis grupos, Buscar grupos, Crear grupo) | US-13 (antes US-01) |
+| `/crear` | Crear grupo | US-13, US-01 |
+| `/grupos` | Buscar grupos (todos, privados con candado) | US-13 |
 | `/g/:grupoId` | Grupo (hub). Es el **link del grupo** que se comparte | US-01, US-07, US-11 |
 | `/g/:grupoId/jugadores` | Jugadores | US-01 |
 | `/g/:grupoId/armar` | Armado del partido | US-03, US-02 |
@@ -21,9 +23,9 @@ exactos de la UI.
 | `/g/:grupoId/puntuar/:partidoId` | Puntuar compañeros | US-11 |
 | `/g/:grupoId/vincular` | Vincular mi jugador | US-12 |
 | `/yo` | Mi perfil (con sesión de Google) | US-12 |
-| `/explorar` | Grupos públicos | US-12 |
-| `/publico/:idPublico` | Grupo público en solo lectura | US-12 |
 
+- `/explorar` y `/publico/:idPublico` (US-12) se quitan y redirigen a `/grupos`; `/?nuevo`
+  redirige a `/` (US-13).
 - Cualquier otra ruta redirige a `/`.
 - El worker sirve `index.html` para toda ruta que no sea `/api/*` ni un asset (fallback SPA).
 - Orientación vertical (`"orientation": "portrait"` en el manifest).
@@ -68,10 +70,11 @@ Un partido está **en curso** si `terminadoEn` es nulo. Hay a lo sumo uno por gr
 (US-03 no deja armar otro).
 - Al abrir la app (`/` o `/g/:grupoId`), si hay un partido en curso y este celular tiene
   `golappzo:marcador:<partidoId>`, se va **directo** a `/g/:grupoId/partido/:partidoId`.
-  Solo en la primera pantalla de la app (recién abierta, o `/` que redirige al grupo): si
-  después se navega al hub desde dentro de la app, se muestra el hub con "Volver al
-  partido" y volver atrás desde el Juego no redirige otra vez. Con varios grupos, `/` entra
-  al Juego del grupo que tenga el partido en curso; `/?nuevo` nunca redirige.
+  Solo en la primera pantalla de la app (recién abierta): si después se navega al hub o al
+  Inicio desde dentro de la app, no se redirige (el hub muestra "Volver al partido" y el
+  Inicio lo destaca "EN VIVO") y volver atrás desde el Juego no redirige otra vez. Con
+  varios grupos, `/` entra al Juego del grupo que tenga el partido en curso. Sin partido
+  que marque este celular, `/` muestra el Inicio (US-13): ya no redirige al hub.
 - La pantalla de Juego se reconstruye entera desde IndexedDB: marcador y contadores desde
   los eventos, cronómetro desde `empezadoEn` (no se pausa nunca), intervalo de arquero desde
   `cambioArqueroMin`. Se vuelve a pedir Wake Lock.
@@ -1013,3 +1016,185 @@ desde la app; email o notificaciones; otros proveedores (Apple, etc.); unirse a 
 público sin el link; vincular invitados; elegir qué datos se ven en público; reportar
 grupos públicos; impedir volver a puntuar si se borran los datos del celular (riesgo
 aceptado).
+
+---
+
+## US-13 (#21) Pantalla de inicio y lista de todos los grupos
+
+Reemplaza el Inicio de US-01 (ya no redirige al hub ni muestra el formulario de una) y las
+pantallas `/explorar` y `/publico/:idPublico` de US-12. Cambia lo que significa público y
+privado: **privado** (por defecto) aparece en la lista con candado y se entra con el código
+o con el link; **público** se entra directo desde la lista, con acceso completo. La vista
+de solo lectura se quita. El link del grupo sigue funcionando igual.
+
+### Pantallas
+
+**Inicio `/`** (estilo "Transmisión": apertura de una transmisión de fútbol de noche)
+- Fondo con el foco de estadio del tema (`body`), sin tarjetas blancas ni listas planas.
+- Arriba: a la izquierda el indicador de conexión (0.4); a la derecha "Entrar con Google" o
+  avatar y nombre (US-12, sin cambios).
+- Cabecera: logo "Placa" (`Logo`) grande, a lo ancho con margen (alto mínimo 1/6 de la
+  pantalla). Al abrir entra con un barrido en diagonal de izquierda a derecha (≤ 400 ms,
+  sin bloquear toques); con "reducir movimiento" aparece quieto. Debajo, bajada en
+  `titular` color `--color-niebla`: "Fútbol 5 y 7 · Cada uno toca su nombre cuando hace un
+  gol".
+- Sección "Mis grupos": título con `tituloSeccion` y una franja verde corta (`franja-a`) a
+  la izquierda, como cartel de TV. Una fila por grupo de `golappzo:grupos`, por último uso
+  (más reciente arriba). Cada fila es un botón `.tercio` (`data-equipo='ninguno'`, ≥ 64 px):
+  nombre del grupo en `titular` grande y, debajo, en `--color-niebla`, "Último uso mar 1/12"
+  (fecha corta de 0.7). Tocar abre el hub `/g/:grupoId`.
+  - Si un grupo tiene un partido en curso en IndexedDB, su fila va primera y destacada:
+    `.tercio` con `data-equipo='A'`, punto rojo latiendo (`animar-latido`, `--color-vivo`)
+    con "EN VIVO" y el marcador "2 – 1" en números grandes (bloques verde/ámbar de los
+    equipos). Tocarla abre el Juego (marcar o solo mirar, 0.6).
+  - Vacío: "Todavía no tenés grupos en este celular. Buscá el tuyo o creá uno."
+- Acciones al pie (zona fija abajo, al alcance del pulgar, siempre visibles aunque la lista
+  sea larga): botón principal "Buscar grupos" (`botonPrincipal`, `boton-tv`, con lupa a la
+  izquierda) → `/grupos`; botón secundario "Crear grupo" (`botonSecundario`) → `/crear`.
+- Todo se ve sin señal (sale de `localStorage` e IndexedDB).
+
+**Crear grupo `/crear`**
+- `BarraVolver` "‹ Volver" (al Inicio) y título "Crear grupo".
+- El formulario de US-01 (`FormularioGrupo`): campo "Nombre del grupo" (placeholder "Ej:
+  Fútbol de los martes") y botón "Crear grupo" (deshabilitado vacío). Funciona sin señal.
+  Al crear → `/g/:grupoId/jugadores` (igual que US-01).
+
+**Buscar grupos `/grupos`** (reemplaza `/explorar`)
+- `BarraVolver` "‹ Volver" (al Inicio) y título "Buscar grupos".
+- Campo "Buscar por nombre" con lupa (ignora mayúsculas, acentos y espacios de más; filtra
+  al escribir con pausa de 300 ms). Hasta 50 resultados; orden: último partido más reciente,
+  después creado más reciente.
+- Lista estilo tabla de posiciones de TV: fila de cabecera chica en `--color-niebla`
+  ("Grupo", "Jug.", "PJ", "Último"); filas con `corte`, fondo `--color-panel` alternado
+  con uno apenas más claro, ≥ 64 px. Columnas: candado (ícono SVG en `--color-niebla`,
+  `aria-label="Privado"`) solo en los privados, nombre en `titular`, jugadores, partidos y
+  fecha corta del último partido ("—" si nunca jugaron). Un grupo que ya está en "Mis
+  grupos" muestra un tilde verde y "Tuyo" en vez de la fecha.
+- Tocar un grupo público, o uno que ya está en "Mis grupos": entra directo al hub.
+- Tocar un privado que no es de este celular: abre la hoja "Código del grupo".
+- Vacío: "Todavía no hay grupos." Búsqueda sin resultados: "No hay grupos con ese nombre."
+- Sin señal o error: "Necesitás conexión para buscar grupos." y botón "Reintentar".
+- Mientras entra (descarga del grupo): la fila tocada muestra "Entrando…" y la lista no
+  responde.
+
+**Hoja "Código del grupo"** (panel que sube desde abajo sobre la lista oscurecida)
+- Título "Código del grupo", debajo el nombre del grupo con el candado.
+- Texto: "Pedíselo a alguien del grupo. Lo ve en Ajustes del grupo."
+- Un campo grande (números del estilo marcador, `titular` ≥ 3rem, letras espaciadas,
+  `autocapitalize="characters"`, sin autocompletar): pasa a mayúsculas y saca espacios
+  mientras se escribe; hasta 6 caracteres. Toma el foco al abrirse.
+- Botón "Entrar" (`botonPrincipal`), habilitado con 6 caracteres. Link "Cancelar" (cierra la
+  hoja; tocar fuera o "atrás" también).
+- Errores debajo del campo, en `--color-vivo`: "Código incorrecto" (el campo se vacía y
+  conserva el foco); "Demasiados intentos. Probá de nuevo en N min" (N redondeado para
+  arriba, se actualiza solo; campo y "Entrar" deshabilitados hasta que pase); sin señal:
+  "Necesita conexión".
+- Código correcto: entra al hub del grupo.
+
+**Hub `/g/:grupoId`, "Ajustes del grupo"** (cambios sobre US-12)
+- Bloque "Código del grupo": el código grande en `titular` con letras espaciadas
+  (ej. "K7P2QX"), botón "Compartir código" y link "Cambiar código".
+  - "Compartir código": Web Share con "Código de <grupo> en GolAPPzo: K7P2QX"; sin Web
+    Share copia ese texto y muestra "Código copiado".
+  - "Cambiar código": sin confirmación; pide uno nuevo a la nube y lo muestra. El viejo deja
+    de servir. Si falla: "No se pudo cambiar. Probá de nuevo."
+  - Sin señal: se ve el último código conocido ("—" si nunca se descargó); "Cambiar código"
+    deshabilitado con "Necesita conexión". "Compartir código" anda si hay código conocido.
+- Interruptor "Grupo público" (mismas reglas de US-12), textos nuevos: apagado → "Privado:
+  aparece en la lista con candado. Se entra con el código o con el link."; prendido →
+  "Público: cualquiera lo encuentra en Buscar grupos y entra."
+- Link del pie: "Crear otro grupo" → `/crear`; "Cambiar de grupo" → `/`.
+
+### Flujo
+1. Abrir la app sin partido que marque este celular → Inicio. Con partido → Juego (0.5).
+2. Inicio → "Buscar grupos" → busca "jueves" → toca "Los del jueves" (privado) → escribe el
+   código → "Entrar" → la nube devuelve el `grupoId` → se descarga el grupo (0.3), se
+   registra en `golappzo:grupos` → hub. Desde ahí es igual que haber abierto el link.
+3. Público: tocar → misma descarga y registro, sin código → hub.
+4. Hub → "Ajustes del grupo" → "Compartir código" → lo manda por WhatsApp.
+5. Inicio → "Crear grupo" → `/crear` → US-01.
+
+### Datos
+- **D1** (`migrations/0005_codigo_grupo.sql`): `grupos.codigo` (6 caracteres de
+  `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, lo genera el Worker al crear el grupo por sync o, si
+  falta, al primer GET); `id_publico` para todos los grupos; tabla `intentos_codigo`
+  (5 fallos en 15 min por IP y grupo → bloqueo; un acierto la borra). Detalle en
+  `docs/arquitectura.md` y `docs/arquitectura.md`.
+- **API**: `GET /api/grupos/:grupoId` suma `codigo` e `idPublico`;
+  `POST /api/grupos/:grupoId/codigo` → `{ codigo }`; `GET /api/grupos-lista?q=` →
+  `{ idPublico, nombre, publico, jugadores, partidos, ultimoPartidoEn }` (nunca id secreto
+  ni código); `POST /api/grupos-lista/:idPublico/entrar` `{ codigo? }` → 200 `{ grupoId }`,
+  403 `codigo_incorrecto`, 429 `demasiados_intentos` + `reintentarEn`, 404. Se quitan
+  `/api/publicos/:idPublico` y su pantalla.
+- **Local**: Mis grupos lee `golappzo:grupos`; "EN VIVO" y su marcador salen de IndexedDB.
+  El código y el `idPublico` vienen con la info del grupo (`useInfoGrupo`), así "Tuyo" se
+  calcula comparando `idPublico` con los grupos de este celular.
+- Entrar, buscar y cambiar código necesitan señal; no se encolan.
+
+### Criterios de aceptación
+```gherkin
+Escenario: (1) la app abre en la pantalla de inicio
+  Dado que abro la app
+  Y no hay un partido en curso que marque este celular
+  Entonces veo la pantalla de inicio con el logo, "Mis grupos", "Buscar grupos" y "Crear grupo"
+  Y no me lleva directo a un formulario ni a un grupo
+
+Escenario: (2) retomar el partido sigue igual
+  Dado que este celular está marcando un partido en curso
+  Cuando abro la app
+  Entonces entro directo al partido
+
+Escenario: (3) ver todos los grupos
+  Dado que estoy en "Buscar grupos" con señal
+  Entonces veo todos los grupos, públicos y privados, con su nombre y un candado en los privados
+  Y puedo buscar por nombre
+
+Escenario: (4) entrar a un grupo público
+  Cuando toco un grupo público
+  Entonces entro al grupo y queda en "Mis grupos"
+
+Escenario: (5) entrar a un grupo privado con el código
+  Dado que el grupo "Los del jueves" es privado
+  Cuando lo toco
+  Entonces me pide el código del grupo
+  Y si pongo el código correcto entro y queda en "Mis grupos"
+
+Escenario: (6) código incorrecto
+  Cuando pongo un código incorrecto
+  Entonces veo "Código incorrecto" y no entro
+  Y después de varios intentos fallidos tengo que esperar antes de volver a probar
+
+Escenario: (7) ver y compartir el código
+  Dado que estoy en un grupo
+  Cuando abro "Ajustes del grupo"
+  Entonces veo el código del grupo, lo puedo compartir y lo puedo cambiar
+```
+
+Casos borde:
+8. Con un solo grupo en el celular y sin partido, `/` muestra el Inicio (no el hub).
+9. Desde el Juego, "atrás" hasta el Inicio no vuelve a redirigir al Juego; la fila del grupo
+   se ve "EN VIVO" y lleva al Juego.
+10. "Mis grupos" vacío muestra "Todavía no tenés grupos en este celular. Buscá el tuyo o
+    creá uno." y los dos botones.
+11. El código se acepta en minúsculas y con espacios ("k7p 2qx" entra).
+12. El sexto intento fallido en 15 min (misma IP y grupo) responde "Demasiados intentos.
+    Probá de nuevo en N min" y no entra aunque el código sea correcto; un acierto antes de
+    eso reinicia la cuenta.
+13. Después de "Cambiar código", el código viejo da "Código incorrecto" y el nuevo entra.
+14. Un privado que ya está en "Mis grupos" entra directo desde la lista, sin código.
+15. Ninguna respuesta de `/api/grupos-lista` contiene el id secreto ni el código.
+16. Buscar "futbol" encuentra "Fútbol de los martes".
+17. Sin señal: "Buscar grupos" muestra "Necesitás conexión para buscar grupos." con
+    "Reintentar"; Inicio, Mis grupos y Crear grupo andan igual.
+18. `/explorar`, `/publico/<id>` y `/?nuevo` no rompen: redirigen a `/grupos`, `/grupos` y
+    `/`.
+19. El link `/g/:grupoId` sigue entrando sin código, sea público o privado.
+20. Un grupo creado sin señal aparece en "Mis grupos" enseguida y en la lista de todos
+    después de sincronizar.
+21. Los grupos que ya eran públicos siguen públicos (ahora se entran directo); los privados
+    pasan a aparecer en la lista con candado.
+
+### Fuera de alcance
+Ocultar un grupo de la lista; echar a alguien o revocar el acceso de quien ya entró (cambiar
+el código solo frena a los nuevos); unirse por QR; elegir el código a mano; paginar más de
+50 resultados; ver estadísticas de un grupo sin entrar; moderar o reportar grupos.

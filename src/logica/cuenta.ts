@@ -3,16 +3,12 @@ import { unDecimal } from './estadisticas'
 
 export const TEXTO_ERROR_ENTRAR = 'No pudimos entrar. Probá de nuevo.'
 export const TEXTO_NECESITA_CONEXION = 'Necesita conexión'
-export const TEXTO_PRIVADO = 'Solo entra quien tiene el link.'
-export const TEXTO_PUBLICO = 'Aparece en Grupos públicos. Cualquiera ve la tabla, pero no el link.'
+// US-13 (#21): nuevos significados de privado y público.
+export const TEXTO_PRIVADO = 'Privado: aparece en la lista con candado. Se entra con el código o con el link.'
+export const TEXTO_PUBLICO = 'Público: cualquiera lo encuentra en Buscar grupos y entra.'
 export const TEXTO_ERROR_VISIBILIDAD = 'No se pudo cambiar. Probá de nuevo.'
 export const TEXTO_SIN_VINCULOS =
   'Todavía no vinculaste tu jugador en ningún grupo. Entrá a un grupo y tocá Vincular mi jugador.'
-export const TEXTO_SIN_PUBLICOS = 'Todavía no hay grupos públicos.'
-export const TEXTO_BUSQUEDA_VACIA = 'No hay grupos públicos con ese nombre.'
-export const TEXTO_PUBLICOS_SIN_RED = 'Necesitás conexión para ver los grupos públicos.'
-export const TEXTO_NO_PUBLICO = 'Este grupo no es público.'
-export const TEXTO_SUMARTE = 'Para sumarte, pedile el link a alguien del grupo.'
 
 /** "Juan Pérez" → "Juan" (lo que se ve al lado del avatar). */
 export function nombreDePila(nombre: string): string {

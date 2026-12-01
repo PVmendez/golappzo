@@ -23,3 +23,29 @@ export function nuevoIdGrupo(): string {
 export function nuevoId(): string {
   return crypto.randomUUID()
 }
+
+// ---- US-13 (#21): código del grupo ----
+// 6 caracteres de un alfabeto sin 0/O/1/I/L para dictarlo sin confusiones (31^6 ≈ 887 millones).
+
+export const ALFABETO_CODIGO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+export const LARGO_CODIGO = 6
+export const PATRON_CODIGO = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/
+
+/** Código de grupo con crypto.getRandomValues, sin sesgo. */
+export function nuevoCodigoGrupo(): string {
+  let codigo = ''
+  while (codigo.length < LARGO_CODIGO) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    for (const b of bytes) {
+      // 248 = 31 * 8: descartar 248..255 evita sesgo.
+      if (b < 248) codigo += ALFABETO_CODIGO[b % 31]
+      if (codigo.length === LARGO_CODIGO) break
+    }
+  }
+  return codigo
+}
+
+/** Como lo escribe la gente (" k7p 2qx ") → como se guarda ("K7P2QX"). */
+export function normalizarCodigo(texto: string): string {
+  return texto.replace(/\s+/g, '').toUpperCase()
+}

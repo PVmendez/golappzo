@@ -14,7 +14,8 @@ declare global {
   }
 }
 
-const URL_GIS = 'https://accounts.google.com/gsi/client'
+// `hl` fija el idioma del botón y del popup (si no, Google usa el del navegador o la cuenta).
+const URL_GIS = 'https://accounts.google.com/gsi/client?hl=es-419'
 let cargando: Promise<GoogleId> | null = null
 
 /** Carga el script de Google una sola vez, recién cuando hace falta el botón. */

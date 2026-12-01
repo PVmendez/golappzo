@@ -264,7 +264,7 @@ async function subidasDelGrupo(grupoId: Id): Promise<PuntuacionSubida[]> {
  * gana sobre uno nulo. Los agregados de estrellas reemplazan a los anteriores del grupo en la
  * tabla `estrellas`, junto con las puntuaciones propias ya subidas antes del GET (que la nube
  * cuenta en esos agregados); las puntuaciones propias no se tocan. US-12: `publico`,
- * `idPublico` y `vinculados` van a la tabla `infoGrupos`. Nunca tira.
+ * `idPublico` y `vinculados` (y desde US-13 `codigo`) van a la tabla `infoGrupos`. Nunca tira.
  *
  * Carrera con `sincronizar` (★ contada dos veces): antes de leer las propias ya subidas espera
  * el `sincronizar` en curso del grupo. Si durante el GET se confirmó alguna puntuación propia
@@ -320,12 +320,13 @@ export async function descargarGrupo(grupoId: Id, opciones: OpcionesRed = {}): P
     await db.partidoJugadores.bulkPut(datos.partidoJugadores)
     await db.eventos.bulkPut(datos.eventos)
     // US-12: visibilidad y jugadores con cuenta (si el Worker los manda).
-    if (datos.publico !== undefined || datos.vinculados !== undefined) {
+    if (datos.publico !== undefined || datos.vinculados !== undefined || datos.codigo !== undefined) {
       const previa = await db.infoGrupos.get(grupoId)
       await db.infoGrupos.put({
         grupoId,
         publico: datos.publico ?? previa?.publico ?? false,
         idPublico: datos.idPublico !== undefined ? datos.idPublico : (previa?.idPublico ?? null),
+        codigo: datos.codigo ?? previa?.codigo ?? null,
         vinculados: datos.vinculados ?? previa?.vinculados ?? [],
         actualizadoEn: Date.now(),
       })

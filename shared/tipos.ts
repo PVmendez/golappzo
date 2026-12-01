@@ -1,6 +1,5 @@
 // Tipos compartidos entre la PWA (src/) y el Worker (worker/).
-// Reflejan migrations/ (0001 a 0004). Si cambias uno, cambia el otro.
-import type { FilaEstadisticas } from './estadisticas'
+// Reflejan migrations/ (0001 a 0005). Si cambias uno, cambia el otro.
 
 export type Id = string
 export type Equipo = 'A' | 'B'
@@ -91,8 +90,16 @@ export interface RespuestaGrupo extends Omit<LoteSync, 'grupo' | 'puntuaciones'>
   estrellas: EstrellasJugador[]
   /** US-12. Opcionales para tolerar un Worker anterior (el actual siempre los manda). */
   publico?: boolean
-  /** Id de la vista pública (22 base62); null si nunca fue público. */
+  /**
+   * Id público (22 base62, distinto del id secreto). US-13: todos los grupos lo tienen; null
+   * solo con un Worker anterior a US-13 en un grupo que nunca fue público.
+   */
   idPublico?: string | null
+  /**
+   * US-13: código de 6 caracteres para entrar a un privado desde la lista. Quien tiene el link
+   * lo ve. Opcional para tolerar un Worker anterior (el actual siempre lo manda).
+   */
+  codigo?: string
   /** Jugadores del grupo vinculados a alguna cuenta, sin decir a cuál. */
   vinculados?: Id[]
 }
@@ -134,14 +141,18 @@ export interface RespuestaYo {
 /** PUT /api/grupos/:grupoId/visibilidad. */
 export interface RespuestaVisibilidad {
   publico: boolean
-  /** null solo si el grupo nunca fue público. */
+  /** US-13: siempre presente con el Worker actual; null solo con uno anterior. */
   idPublico: string | null
 }
 
-/** Elemento de GET /api/publicos. Sin ningún id interno. */
-export interface GrupoPublico {
+// ---- US-13 (#21): lista de todos los grupos y código para los privados ----
+
+/** Elemento de GET /api/grupos-lista. Sin el id secreto ni el código. */
+export interface GrupoLista {
   idPublico: string
   nombre: string
+  /** true: se entra directo; false: se entra con el código (o con el link). */
+  publico: boolean
   /** Jugadores del grupo (incluye invitados). */
   jugadores: number
   /** Partidos terminados. */
@@ -150,21 +161,25 @@ export interface GrupoPublico {
   ultimoPartidoEn: number | null
 }
 
-/** Fila de la tabla pública: la de US-08 sin `jugadorId`. */
-export type FilaEstadisticasPublica = Omit<FilaEstadisticas, 'jugadorId'>
-
-export interface UltimoPartidoPublico {
-  empezadoEn: number
-  terminadoEn: number
-  marcador: { A: number; B: number }
-  /** Goleadores (goles > 0), de más a menos goles y después por nombre. */
-  goles: { nombre: string; goles: number }[]
+/** Cuerpo de POST /api/grupos-lista/:idPublico/entrar. */
+export interface PedidoEntrar {
+  codigo?: string
 }
 
-/** GET /api/publicos/:idPublico. */
-export interface RespuestaGrupoPublico {
-  idPublico: string
-  nombre: string
-  estadisticas: FilaEstadisticasPublica[]
-  ultimoPartido: UltimoPartidoPublico | null
+/** 200 de POST /api/grupos-lista/:idPublico/entrar. */
+export interface RespuestaEntrar {
+  grupoId: Id
 }
+
+/** 429 de POST /api/grupos-lista/:idPublico/entrar. */
+export interface RespuestaDemasiadosIntentos {
+  error: 'demasiados_intentos'
+  /** epoch ms desde el que se puede volver a probar. */
+  reintentarEn: number
+}
+
+/** 200 de POST /api/grupos/:grupoId/codigo. */
+export interface RespuestaCodigo {
+  codigo: string
+}
+

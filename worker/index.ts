@@ -1,7 +1,8 @@
 import { error, json } from './http'
-import { obtenerGrupo, sincronizarGrupo } from './rutas/grupos'
-import { cambiarVisibilidad, listarPublicos, obtenerPublico } from './rutas/publicos'
+import { cambiarCodigo, obtenerGrupo, sincronizarGrupo } from './rutas/grupos'
+import { entrarAGrupo, listarGrupos } from './rutas/lista'
 import { entrar, obtenerSesion, obtenerYo, salir } from './rutas/sesion'
+import { cambiarVisibilidad } from './rutas/visibilidad'
 import { desvincular, vincular } from './rutas/vinculos'
 
 export interface Env {
@@ -15,7 +16,8 @@ const RUTA_GRUPO = /^\/api\/grupos\/([^/]+)$/
 const RUTA_SYNC = /^\/api\/grupos\/([^/]+)\/sync$/
 const RUTA_VINCULO = /^\/api\/grupos\/([^/]+)\/vinculo$/
 const RUTA_VISIBILIDAD = /^\/api\/grupos\/([^/]+)\/visibilidad$/
-const RUTA_PUBLICO = /^\/api\/publicos\/([^/]+)$/
+const RUTA_CODIGO = /^\/api\/grupos\/([^/]+)\/codigo$/
+const RUTA_ENTRAR = /^\/api\/grupos-lista\/([^/]+)\/entrar$/
 
 const noPermitido = () => error(405, 'método no permitido')
 
@@ -34,15 +36,22 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
     return obtenerYo(env, request)
   }
 
-  if (url.pathname === '/api/publicos') {
+  // US-13: reemplaza a /api/publicos y /api/publicos/:idPublico (que ahora dan 404).
+  if (url.pathname === '/api/grupos-lista') {
     if (request.method !== 'GET') return noPermitido()
-    return listarPublicos(env.DB, url)
+    return listarGrupos(env.DB, url)
   }
 
-  const publico = url.pathname.match(RUTA_PUBLICO)
-  if (publico) {
-    if (request.method !== 'GET') return noPermitido()
-    return obtenerPublico(env.DB, publico[1])
+  const entrarLista = url.pathname.match(RUTA_ENTRAR)
+  if (entrarLista) {
+    if (request.method !== 'POST') return noPermitido()
+    return entrarAGrupo(env.DB, entrarLista[1], request)
+  }
+
+  const codigo = url.pathname.match(RUTA_CODIGO)
+  if (codigo) {
+    if (request.method !== 'POST') return noPermitido()
+    return cambiarCodigo(env.DB, codigo[1], request)
   }
 
   const vinculo = url.pathname.match(RUTA_VINCULO)

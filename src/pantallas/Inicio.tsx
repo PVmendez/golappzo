@@ -1,83 +1,170 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import type { Id } from '../../shared/tipos'
 import { descargarGruposVinculados, entrarConGoogle, obtenerYo, useSesion } from '../datos/cuenta'
-import { crearGrupo } from '../datos/grupos'
-import { useEnLinea, useMisGrupos } from '../datos/hooks'
-import { listarMisGrupos } from '../datos/misGrupos'
+import { useEnLinea, useMarcador, useMisGrupos } from '../datos/hooks'
+import { listarMisGrupos, type MiGrupo } from '../datos/misGrupos'
 import { Avatar } from '../componentes/Avatar'
 import { BotonGoogle } from '../componentes/BotonGoogle'
-import { FormularioGrupo } from '../componentes/FormularioGrupo'
+import { IconoLupa } from '../componentes/Iconos'
 import { Logo } from '../componentes/Logo'
+import { botonPrincipal, botonSecundario } from '../componentes/estilos'
+import { useGruposEnVivo } from '../hooks/useGruposEnVivo'
 import { useRetomarPartido } from '../hooks/useRetomarPartido'
-import { botonSecundario, linkTexto, tituloSeccion } from '../componentes/estilos'
 import { nombreDePila, TEXTO_ERROR_ENTRAR } from '../logica/cuenta'
+import { ordenarConEnVivo, TEXTO_BAJADA, TEXTO_MIS_GRUPOS_VACIO, textoUltimoUso } from '../logica/grupos'
 import { mostrarVincularDeNuevo } from '../logica/ahoraNo'
 
-/** Inicio `/` (US-01): crear grupo, o elegir entre "Tus grupos", o entrar directo si hay uno solo. */
+/**
+ * Inicio `/` (US-13): apertura de transmisión con el logo Placa, "Mis grupos" (los partidos en
+ * curso primero, "EN VIVO") y, fijos al pie, "Buscar grupos" y "Crear grupo".
+ * Spec 0.5: al abrir la app, si este celular marca un partido en curso, entra directo al Juego.
+ */
 export function Inicio() {
-  const navigate = useNavigate()
-  // Se lee una sola vez al montar: si acabo de crear un grupo no quiero que me redirija.
-  const [misGrupos] = useState(() => listarMisGrupos())
-  // La lista que se ve sí es reactiva: al entrar con Google se suman los grupos vinculados (US-12).
+  // Se lee una sola vez al montar: la regla de retomar mira los grupos que había al abrir.
+  const [alAbrirGrupos] = useState(() => listarMisGrupos())
   const lista = useMisGrupos()
-  // `/?nuevo` viene del hub ("Crear otro grupo" / "Cambiar de grupo"): nunca redirige.
   const [busqueda] = useSearchParams()
   const nuevo = busqueda.has('nuevo')
-  const mostrarLista = lista.length > 1 || (lista.length > 0 && (nuevo || misGrupos.length === 0))
-  // Spec 0.5: solo al abrir la app (primera entrada del historial), no al navegar a `/` desde
-  // adentro ("Ir al inicio"). Con varios grupos, si alguno tiene un partido en curso que marca
-  // este celular, se entra directo al Juego; con uno solo lo decide el hub.
+  // Solo al abrir la app (primera entrada del historial), no al navegar a `/` desde adentro.
   const alAbrir = useLocation().key === 'default'
   const retomar = useRetomarPartido(
-    misGrupos.map((g) => g.id),
-    alAbrir && !nuevo && misGrupos.length > 1,
+    alAbrirGrupos.map((g) => g.id),
+    alAbrir && !nuevo,
   )
 
-  if (misGrupos.length === 1 && !nuevo)
-    return <Navigate to={`/g/${misGrupos[0].id}`} replace state={alAbrir ? { retomar: true } : null} />
+  // `/?nuevo` (links viejos del hub) ahora es el Inicio a secas.
+  if (nuevo) return <Navigate to="/" replace />
   if (retomar) return <Navigate to={retomar} replace />
   if (retomar === undefined) return null
 
-  async function crear(nombre: string) {
-    const grupo = await crearGrupo(nombre)
-    navigate(`/g/${grupo.id}/jugadores`)
-  }
-
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-8 px-5 pt-3 pb-8">
-      <CuentaInicio />
-      <header className="flex flex-col gap-3 text-center">
-        <h1 className="mx-auto w-full max-w-[22rem]">
-          <Logo className="block h-auto w-full" />
-        </h1>
-        <p className="text-lg text-niebla">Marcador de fútbol 5 y 7. Cada uno toca su nombre cuando hace un gol.</p>
-      </header>
+    <div className="relative flex min-h-full flex-col overflow-x-clip">
+      <div className="relative z-10 mx-auto flex w-full max-w-2xl items-start justify-between gap-3 px-4 pt-3">
+        <ChipSinSenal />
+        <CuentaInicio />
+      </div>
+      <main className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-4 pt-2 pb-6">
+        <Apertura />
+        <MisGrupos grupos={lista} />
+      </main>
+      <AccionesPie />
+    </div>
+  )
+}
 
-      {mostrarLista && (
-        <section aria-labelledby="tus-grupos" className="flex flex-col gap-3">
-          <h2 id="tus-grupos" className={tituloSeccion}>
-            Tus grupos
-          </h2>
-          <ul className="flex flex-col gap-3">
-            {lista.map((g) => (
-              <li key={g.id}>
-                <Link to={`/g/${g.id}`} className={`${botonSecundario} justify-start text-left`}>
-                  <span className="truncate">{g.nombre}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+/** Cabecera: cintas en diagonal, logo grande con barrido y la bajada como zócalo de TV. */
+function Apertura() {
+  return (
+    <header className="relative flex flex-col items-center gap-4 pt-4">
+      {/* Cintas decorativas que cruzan detrás del logo (el contenedor recorta lo que sobra). */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-[-30%] top-[8%] h-[70%]">
+        <span className="cinta top-[18%] left-[-5%] h-[34%] w-[62%] bg-equipo-a/25" />
+        <span className="cinta top-[46%] right-[-6%] h-[16%] w-[58%] bg-equipo-b/30 [animation-delay:60ms]" />
+        <span className="cinta top-[66%] left-[12%] h-[5%] w-[80%] bg-tiza/20 [animation-delay:100ms]" />
+      </div>
+      <h1 className="animar-barrido relative w-full max-w-[34rem] drop-shadow-[0_10px_24px_rgba(0,0,0,0.65)]">
+        <Logo className="block h-auto min-h-[16.7dvh] w-full" />
+      </h1>
+      <p className="corte titular relative flex max-w-full items-center gap-3 bg-panel/95 py-2 pr-5 pl-4 text-[1.3rem] text-niebla shadow-[inset_0.4rem_0_0_var(--color-equipo-a)] [--corte:0.5rem] sm:text-[1.6rem]">
+        {TEXTO_BAJADA}
+      </p>
+    </header>
+  )
+}
+
+/** "Mis grupos": una fila por grupo del celular; los que tienen partido en curso van primero. */
+function MisGrupos({ grupos }: { grupos: MiGrupo[] }) {
+  const enVivo = useGruposEnVivo(grupos.map((g) => g.id))
+  const ordenados = ordenarConEnVivo(grupos, enVivo ?? {})
+  return (
+    <section aria-labelledby="mis-grupos" className="flex flex-col gap-3">
+      <h2 id="mis-grupos" className="titular flex items-center gap-3 text-[2rem]">
+        <span aria-hidden="true" className="franja-a corte h-8 w-4 shrink-0 [--corte:0.3rem]" />
+        Mis grupos
+      </h2>
+      {grupos.length === 0 ? (
+        <p className="border-l-4 border-tiza/30 bg-panel/80 px-4 py-4 text-xl font-semibold">{TEXTO_MIS_GRUPOS_VACIO}</p>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {ordenados.map((g) => (
+            <li key={g.id}>
+              {enVivo?.[g.id] ? <FilaEnVivo grupo={g} partidoId={enVivo[g.id]} /> : <FilaGrupo grupo={g} />}
+            </li>
+          ))}
+        </ul>
       )}
+    </section>
+  )
+}
 
-      <FormularioGrupo titulo={mostrarLista ? 'Crear otro grupo' : undefined} onCrear={crear} />
+function FilaGrupo({ grupo }: { grupo: MiGrupo }) {
+  return (
+    <Link
+      to={`/g/${grupo.id}`}
+      data-equipo="ninguno"
+      className="tercio corte flex min-h-16 flex-col justify-center gap-1 py-3 pr-7 pl-6 [--corte:0.6rem]"
+    >
+      <span className="titular text-[1.9rem] break-words">{grupo.nombre}</span>
+      <span className="text-base font-semibold text-niebla">{textoUltimoUso(grupo.ultimoUso)}</span>
+    </Link>
+  )
+}
 
-      <footer className="mt-auto flex justify-center">
-        <Link to="/explorar" className={linkTexto}>
-          Grupos públicos
+/** Fila destacada: punto rojo latiendo, "EN VIVO" y el marcador en bloques de los equipos. */
+function FilaEnVivo({ grupo, partidoId }: { grupo: MiGrupo; partidoId: Id }) {
+  // Mientras se leen los goles (milisegundos) no se muestra un "0 – 0" falso.
+  const marcador = useMarcador(partidoId)
+  return (
+    <Link
+      to={`/g/${grupo.id}/partido/${partidoId}`}
+      data-equipo="A"
+      className="tercio corte flex min-h-20 items-center gap-3 py-3 pr-5 pl-6 [--corte:0.7rem]"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="titular flex min-h-[1.2rem] items-center gap-2 text-[1.2rem] tracking-wider">
+          <span aria-hidden="true" className="animar-latido size-3 shrink-0 rounded-full bg-vivo" />
+          {marcador && <span>EN VIVO</span>}
+        </span>
+        <span className="titular text-[1.9rem] break-words">{grupo.nombre}</span>
+      </span>
+      <span className="titular flex shrink-0 items-stretch text-[2.6rem] leading-none tabular-nums">
+        <span className="bloque-a relative min-w-[2.6rem] px-2 py-1 text-center text-noche">{marcador?.A}</span>
+        <span className="flex items-center bg-noche px-1.5 text-[1.6rem] text-tiza"> – </span>
+        <span className="bloque-b relative min-w-[2.6rem] px-2 py-1 text-center text-noche">{marcador?.B}</span>
+      </span>
+    </Link>
+  )
+}
+
+/** Acciones fijas al pie, al alcance del pulgar aunque la lista sea larga. */
+function AccionesPie() {
+  return (
+    <nav
+      aria-label="Acciones"
+      className="sticky bottom-0 z-10 mt-auto bg-gradient-to-t from-noche via-noche/95 to-transparent px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 sm:flex-row">
+        <Link to="/grupos" className={`${botonPrincipal} gap-3`}>
+          <IconoLupa className="size-7 shrink-0" />
+          Buscar grupos
         </Link>
-      </footer>
-    </main>
+        <Link to="/crear" className={botonSecundario}>
+          Crear grupo
+        </Link>
+      </div>
+    </nav>
+  )
+}
+
+/** Arriba a la izquierda (spec 0.4): fuera de un grupo solo importa si hay señal. */
+function ChipSinSenal() {
+  const enLinea = useEnLinea()
+  if (enLinea) return <span />
+  return (
+    <p role="status" className="corte bg-equipo-b px-3 py-1 text-sm font-bold text-noche [--corte:0.4rem]">
+      Sin señal
+    </p>
   )
 }
 

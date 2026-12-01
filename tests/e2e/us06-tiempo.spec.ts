@@ -15,7 +15,7 @@ const MIN = 60_000
 const escapar = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 async function crearGrupoCon(page: Page, nombre: string, jugadores: string[]): Promise<string> {
-  await page.goto('/?nuevo')
+  await page.goto('/crear')
   await page.getByRole('textbox', { name: 'Nombre del grupo' }).fill(nombre)
   await page.getByRole('button', { name: 'Crear grupo' }).click()
   await expect(page).toHaveURL(RUTA_JUGADORES)

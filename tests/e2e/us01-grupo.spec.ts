@@ -1,11 +1,17 @@
 // US-01 (#1) Tener al grupo cargado una sola vez. Corre contra `npm run dev`
 // (Vite + Worker + D1 local). Antes: `npm run db:migrate:local`.
+// Desde US-13 (#21) se crea desde Inicio → "Crear grupo" (`/crear`) y `/` ya no redirige al hub.
 import { devices, expect, test, type Page } from '@playwright/test'
 
 const DOCE = ['Pablo', 'Juan', 'Tincho', 'Nico', 'Lucho', 'Fede', 'Santi', 'Gonza', 'Mati', 'Rodri', 'Facu', 'Ezequiel']
 const RUTA_JUGADORES = /\/g\/([0-9A-Za-z]{22})\/jugadores$/
 
+/** Desde cualquier pantalla con "Crear grupo" (Inicio) o ya en `/crear`. */
 async function crearGrupo(page: Page, nombre: string): Promise<string> {
+  if (!page.url().endsWith('/crear')) {
+    await page.getByRole('link', { name: 'Crear grupo' }).or(page.getByRole('button', { name: 'Crear grupo' })).click()
+    await expect(page).toHaveURL(/\/crear$/)
+  }
   await page.getByRole('textbox', { name: 'Nombre del grupo' }).fill(nombre)
   await page.getByRole('button', { name: 'Crear grupo' }).click()
   await expect(page).toHaveURL(RUTA_JUGADORES)
@@ -30,7 +36,7 @@ async function jugadoresEnLaNube(page: Page, grupoId: string): Promise<number> {
 test('el organizador carga su grupo por primera vez', async ({ page, browser, baseURL }) => {
   // Dado que abro la app por primera vez y no tengo cuenta creada
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'GolAPPzo' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Mis grupos' })).toBeVisible()
 
   // Cuando creo el grupo "Fútbol de los martes" y agrego 12 nombres
   const grupoId = await crearGrupo(page, 'Fútbol de los martes')
@@ -53,7 +59,7 @@ test('el organizador carga su grupo por primera vez', async ({ page, browser, ba
 
 test('crear el grupo sin señal', async ({ page, context }) => {
   // Dado que no tengo internet (la app ya está cargada)
-  await page.goto('/')
+  await page.goto('/crear')
   await expect(page.getByRole('textbox', { name: 'Nombre del grupo' })).toBeVisible()
   await context.setOffline(true)
 
@@ -104,7 +110,13 @@ test('reabrir la app', async ({ page }) => {
   // Cuando abro la app en "/"
   await page.goto('/')
 
-  // Entonces entro directo al hub de mi grupo
+  // Entonces veo el Inicio con mi grupo en "Mis grupos" (US-13: ya no redirige al hub)
+  await expect(page).toHaveURL(/\/$/)
+  const fila = page.getByRole('link', { name: /Para reabrir/ }).or(page.getByRole('button', { name: /Para reabrir/ }))
+  await expect(fila).toBeVisible()
+
+  // Y tocándolo entro al hub
+  await fila.click()
   await expect(page).toHaveURL(new RegExp(`/g/${grupoId}$`))
   await expect(page.getByRole('heading', { name: 'Para reabrir' }).first()).toBeVisible()
 })

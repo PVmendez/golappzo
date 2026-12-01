@@ -313,10 +313,70 @@ body::before {
   animation: parpadeo 800ms steps(1, end) infinite;
 }
 
+
+/* US-13: apertura del Inicio. El logo entra con un barrido en diagonal (< 400 ms) y la hoja del
+   código sube desde abajo. Con "reducir movimiento" no se anima nada (ver la media query). */
+@keyframes barrido {
+  from {
+    clip-path: polygon(0 0, 0 0, -30% 100%, -30% 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 130% 0, 100% 100%, -30% 100%);
+  }
+}
+
+.animar-barrido {
+  animation: barrido 360ms cubic-bezier(0.7, 0, 0.2, 1) both;
+}
+
+@keyframes cinta-entra {
+  from {
+    transform: translateX(-110%) skewX(-24deg);
+  }
+  to {
+    transform: translateX(0) skewX(-24deg);
+  }
+}
+
+/* Cintas en diagonal detrás del logo (decorativas, como la apertura de una transmisión). */
+.cinta {
+  position: absolute;
+  transform: skewX(-24deg);
+  animation: cinta-entra 380ms cubic-bezier(0.7, 0, 0.2, 1) both;
+  pointer-events: none;
+}
+
+@keyframes subir {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.animar-subir {
+  animation: subir 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Tabla de posiciones de "Buscar grupos": número de fila con contador CSS (no ensucia el texto). */
+.tabla-posiciones {
+  counter-reset: pos;
+}
+.tabla-posiciones > li {
+  counter-increment: pos;
+}
+.tabla-posiciones .pos::before {
+  content: counter(pos);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animar-mas-uno,
   .animar-parpadeo,
-  .animar-latido {
+  .animar-latido,
+  .animar-barrido,
+  .animar-subir,
+  .cinta {
     animation: none;
   }
 }
