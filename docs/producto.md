@@ -432,6 +432,55 @@ Escenario: las estrellas siguen siendo anónimas
 - Entonces la nube guarda las estrellas sin guardar quién las dio
 
 
+### US-13: Pantalla de inicio y lista de todos los grupos
+
+Post-MVP (issue #21). Depende de US-12.
+
+- Como jugador
+- quiero una pantalla de inicio propia y una lista con todos los grupos
+- para encontrar mi grupo desde cualquier lado y entrar a uno privado con su código, sin depender del link
+
+Definición: pedido de Pablo (2026-12-01), estilo "Transmisión" y logo "Placa", nada de pantallas simplonas. El link del grupo sigue funcionando como siempre. Cambia lo de US-12: **privado** (por defecto) aparece en la lista con candado y se entra con código; **público** se entra directo con acceso completo; la vista de solo lectura se quita 🔶. El código lo genera la nube (6 caracteres fáciles de dictar) y se puede cambiar desde Ajustes.
+
+Escenario: la app abre en la pantalla de inicio
+
+- Dado que abro la app y no hay un partido en curso que marque este celular
+- Entonces veo la pantalla de inicio con el logo, "Mis grupos", "Buscar grupos" y "Crear grupo", y no me lleva directo a un formulario ni a un grupo
+
+Escenario: retomar el partido sigue igual
+
+- Dado que este celular está marcando un partido en curso
+- Cuando abro la app
+- Entonces entro directo al partido
+
+Escenario: ver todos los grupos
+
+- Dado que estoy en "Buscar grupos" con señal
+- Entonces veo todos los grupos, públicos y privados, con su nombre y un candado en los privados, y puedo buscar por nombre
+
+Escenario: entrar a un grupo público
+
+- Cuando toco un grupo público
+- Entonces entro al grupo y queda en "Mis grupos"
+
+Escenario: entrar a un grupo privado con el código
+
+- Dado que el grupo "Los del jueves" es privado
+- Cuando lo toco
+- Entonces me pide el código del grupo, y si pongo el código correcto entro y queda en "Mis grupos"
+
+Escenario: código incorrecto
+
+- Cuando pongo un código incorrecto
+- Entonces veo "Código incorrecto" y no entro, y después de varios intentos fallidos tengo que esperar antes de volver a probar
+
+Escenario: ver y compartir el código
+
+- Dado que estoy en un grupo
+- Cuando abro "Ajustes del grupo"
+- Entonces veo el código del grupo, lo puedo compartir y lo puedo cambiar
+
+
 ## 6. PRD: GolAPPzo MVP
 
 Modo usado al empezar: mejor suposición. Cada hueco está marcado como 🔶 Suposición (plausible, sin validar) o 🔵 Pregunta abierta (hay que averiguarlo). Las secciones 1 a 5 de este doc son el detalle de problema, usuarios, mapa e historias.
